@@ -52,6 +52,10 @@ def criar_consumidor(*topicos: str, grupo: str | None = None, **extras) -> Kafka
         session_timeout_ms=30_000,
         heartbeat_interval_ms=3_000,
         fetch_max_bytes=16 * 1024 * 1024,
+        # O kafka-python recusa quadros de rede acima de receive_message_max_bytes (padrão: 1.000.000),
+        # valor MENOR que uma partição cheia (max_partition_fetch_bytes = 1 MiB). Com fila acumulada o
+        # fetch falhava com "Invalid frame length"; o limite precisa cobrir fetch_max_bytes com folga.
+        receive_message_max_bytes=32 * 1024 * 1024,
         **_SEGURANCA,
     )
     opcoes.update(extras)

@@ -7,7 +7,7 @@ ESPERADO=$(.venv/bin/python bench/contar_esperado.py data/processed | python3 -c
 echo ">> documentos esperados: $ESPERADO"
 ./bench/reiniciar_indice.sh
 
-docker compose run --rm --no-deps -T -v "$PWD/bench:/bench" api \
+docker compose run --rm --no-deps -T -e PYTHONPATH=/app -v "$PWD/bench:/bench" api \
   python /bench/amostrar.py --saida /bench/resultados/ingestao.csv --esperado "$ESPERADO" --intervalo 1 --limite 3600 &
 AMOSTRADOR=$!
 sleep 6
@@ -31,7 +31,8 @@ resumo = {
     "produtor_segundos": prod["segundos"], "produtor_msgs_por_s": prod["msgs_por_s"],
     "indexacao_segundos": round(fim - ini, 1), "indexacao_docs_por_s": round(esperado / max(fim - ini, 0.1), 1),
     "ponta_a_ponta_segundos": round(t2 - t0, 1),
-    "lag_maximo": max(int(r["lag"]) for r in serie),
+    "lag_maximo": max(int(r.get("lag_kafka") or r["lag"]) for r in serie),
+    "lag_maximo_informado_pelos_consumidores": max(int(r["lag"]) for r in serie),
 }
 json.dump(resumo, open("bench/resultados/vazao.json", "w"), indent=1)
 print(json.dumps(resumo, indent=1))

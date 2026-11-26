@@ -60,9 +60,11 @@
   {\fontsize{12}{14}\selectfont\bfseries}}
 \renewcommand{\subsubsection}{\@startsection{subsubsection}{3}{\z@}{12pt}{1pt}%
   {\fontsize{12}{14}\selectfont\bfseries}}
-\renewcommand{\thesection}{\arabic{section}.}
-\renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}.}
-\renewcommand{\thesubsubsection}{\arabic{section}.\arabic{subsection}.\arabic{subsubsection}.}
+% o ponto final do número fica só no título ("4. Ingestão"); assim \ref{...} devolve "4", e não "4."
+\renewcommand{\thesection}{\arabic{section}}
+\renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}}
+\renewcommand{\thesubsubsection}{\arabic{section}.\arabic{subsection}.\arabic{subsubsection}}
+\renewcommand{\@seccntformat}[1]{\csname the#1\endcsname.\quad}
 % o primeiro parágrafo após um título de seção não é recuado (comportamento padrão do LaTeX)
 
 % ---- legendas: Helvetica 10 pt negrito, centralizadas se curtas, recuo de 0,8 cm

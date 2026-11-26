@@ -17,7 +17,7 @@ echo ">> documentos esperados: $ESPERADO"
 
 EVENTOS=bench/resultados/resiliencia_eventos.csv
 echo "epoca,evento" > "$EVENTOS"
-docker compose run --rm --no-deps -T -v "$PWD/bench:/bench" api \
+docker compose run --rm --no-deps -T -e PYTHONPATH=/app -v "$PWD/bench:/bench" api \
   python /bench/amostrar.py --saida /bench/resultados/resiliencia.csv --esperado "$ESPERADO" --intervalo 1 --limite 900 &
 AMOSTRADOR=$!
 sleep 6   # tempo para o amostrador iniciar; eventos e amostras são alinhados depois pela coluna "epoca"

@@ -150,6 +150,39 @@ def com_cache(recurso: str, perfil: str, params: dict, ttl: int, calcular, usar:
     return valor, "MISS"
 
 
+def com_cache_bruto(recurso: str, perfil: str, params: dict, ttl: int, calcular, usar: bool = True) -> tuple[str, str]:
+    """Como ``com_cache``, mas devolve o JSON já serializado (texto).
+
+    Na busca, a resposta tem dezenas de KB. Desserializar o que veio do Redis para o FastAPI
+    serializar de novo custava cerca de 10 ms por requisição, mais que todo o resto do acerto de
+    cache. Aqui o texto guardado no Redis vai direto para a resposta HTTP.
+    """
+    if not usar:
+        M_CACHE.labels(recurso, "bypass").inc()
+        return json.dumps(calcular(), ensure_ascii=False, default=str), "BYPASS"
+    try:
+        assinatura = hashlib.sha1(json.dumps(params, sort_keys=True, default=str).encode()).hexdigest()
+        chave = f"cache:{recurso}:g{_geracao()}:{perfil}:{assinatura}"
+        achado = r().get(chave)
+        if achado is not None:
+            r().incr("metricas:cache:hit")
+            M_CACHE.labels(recurso, "hit").inc()
+            return achado, "HIT"
+    except redis.RedisError:
+        M_CACHE.labels(recurso, "erro").inc()
+        return json.dumps(calcular(), ensure_ascii=False, default=str), "BYPASS"
+    texto = json.dumps(calcular(), ensure_ascii=False, default=str)
+    try:
+        p = r().pipeline()
+        p.setex(chave, ttl, texto)
+        p.incr("metricas:cache:miss")
+        p.execute()
+    except redis.RedisError:
+        pass
+    M_CACHE.labels(recurso, "miss").inc()
+    return texto, "MISS"
+
+
 def _facetas(aggs: dict) -> dict:
     return {
         nome: [{"valor": b["key"], "total": b["doc_count"]} for b in aggs[nome]["buckets"]]
@@ -291,11 +324,12 @@ def buscar(
         }
 
     usar = not (sem_cache and sessao.professor)
-    dados, estado = com_cache("busca", sessao.usuario.perfil, params, CFG.cache_ttl_s, calcular, usar)
+    texto, estado = com_cache_bruto("busca", sessao.usuario.perfil, params, CFG.cache_ttl_s, calcular, usar)
     tempo = round((time.perf_counter() - t0) * 1000, 2)
-    response.headers["X-Cache"] = estado
-    response.headers["X-Tempo-Ms"] = str(tempo)
-    return {**dados, "cache": estado, "tempo_ms": tempo, "perfil": sessao.usuario.perfil}
+    # o corpo em cache é um objeto JSON; os três campos próprios desta requisição entram no fim dele
+    extra = json.dumps({"cache": estado, "tempo_ms": tempo, "perfil": sessao.usuario.perfil})
+    return Response(texto[:-1] + "," + extra[1:], media_type="application/json",
+                    headers={"X-Cache": estado, "X-Tempo-Ms": str(tempo)})
 
 
 @app.get("/filtros", tags=["questões"], summary="Valores disponíveis para os filtros", responses=RESP_AUTH)

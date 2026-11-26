@@ -1,0 +1,9 @@
+epoca,evento
+1795669972.48,produtor inicia a publicação
+1795669978.94,SIGKILL consumidor-1
+1795669984.54,SIGKILL broker kafka2
+1795669990.59,SIGKILL nó es03
+1795669996.6,SIGKILL consumidor-2 (nenhum consumidor ativo)
+1795670013.43,serviços religados
+1795670013.49,produtor terminou
+1795670043.07,índice completo

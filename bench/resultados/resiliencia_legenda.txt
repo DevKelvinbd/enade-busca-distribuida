@@ -1,0 +1,5 @@
+1: SIGKILL consumidor-1
+2: SIGKILL broker kafka2
+3: SIGKILL nó es03
+4: SIGKILL consumidor-2 (nenhum consumidor ativo)
+5: serviços religados

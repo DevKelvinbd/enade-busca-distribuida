@@ -11,6 +11,8 @@ const MODO = __ENV.MODO || "sem_cache";
 const VUS = parseInt(__ENV.VUS || "10", 10);
 
 const latencia = new Trend("latencia_busca_ms", true);
+const latHit = new Trend("latencia_hit_ms", true);    // só respostas servidas do cache
+const latMiss = new Trend("latencia_miss_ms", true);  // só respostas calculadas no Elasticsearch
 const acertos = new Counter("cache_hit");
 const faltas = new Counter("cache_miss");
 
@@ -70,7 +72,8 @@ export default function (dados) {
   check(r, { "status 200": (x) => x.status === 200 });
   latencia.add(r.timings.duration);
   const c = r.headers["X-Cache"];
-  if (c === "HIT") acertos.add(1); else if (c === "MISS") faltas.add(1);
+  if (c === "HIT") { acertos.add(1); latHit.add(r.timings.duration); }
+  else if (c === "MISS") { faltas.add(1); latMiss.add(r.timings.duration); }
 }
 
 export function handleSummary(d) {
@@ -84,5 +87,11 @@ export function handleSummary(d) {
     p50_ms: v.med, p90_ms: v["p(90)"], p95_ms: v["p(95)"], p99_ms: v["p(99)"], max_ms: v.max, media_ms: v.avg,
     cache_hit: hit, cache_miss: miss, taxa_acerto: hit + miss ? hit / (hit + miss) : null,
   };
+  for (const [nome, chave] of [["hit", "latencia_hit_ms"], ["miss", "latencia_miss_ms"]]) {
+    const t = d.metrics[chave] ? d.metrics[chave].values : null;
+    resumo[`${nome}_p50_ms`] = t ? t.med : null;
+    resumo[`${nome}_p95_ms`] = t ? t["p(95)"] : null;
+    resumo[`${nome}_p99_ms`] = t ? t["p(99)"] : null;
+  }
   return { [`/bench/saida/latencia-${MODO}-${VUS}vus.json`]: JSON.stringify(resumo, null, 1), stdout: JSON.stringify(resumo) + "\n" };
 }

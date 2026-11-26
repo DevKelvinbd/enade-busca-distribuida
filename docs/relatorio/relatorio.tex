@@ -33,23 +33,23 @@ Disciplina de Big Data -- Prof. Me. Décio Aguiar -- Quixadá, CE -- Brasil}
 
 \begin{abstract}
 We describe a distributed platform that makes the historical collection of ENADE exams searchable. A collector
-downloads \nPdfs{} PDFs published by INEP and an extractor turns them into \nQuestoes{} structured questions with
-answer keys, metadata and page-level provenance. Documents flow through a three-broker Kafka cluster into a
-three-node Elasticsearch cluster with a Brazilian Portuguese analyzer and a synonym dictionary; a REST API with
-Redis cache and session serves a web client. Services authenticate to each other with Kerberos and users log in
-through LDAP with two access profiles. We report extraction quality, ingestion throughput, search latency, cache
-hit rate and a fault-injection experiment that ended with no lost or duplicated documents.
+downloads \nPdfs{} PDFs published by INEP and a rule-based extractor turns them into \nQuestoes{} structured
+questions with answer keys, metadata and page-level provenance. Documents flow through a three-broker Kafka
+cluster into a three-node Elasticsearch cluster with a Brazilian Portuguese analyzer; a REST API with Redis cache
+and session serves a web client. Services authenticate with Kerberos and users through LDAP, with two access
+profiles. We report extraction quality, ingestion throughput, search latency, cache hit rate and a
+fault-injection experiment that ended with no lost or duplicated documents.
 \end{abstract}
 
 \begin{resumo}
 Descrevemos uma plataforma distribuída que torna pesquisável o acervo histórico de provas do ENADE. Um coletor
-baixa \nPdfs{} PDFs publicados pelo INEP e um extrator os transforma em \nQuestoes{} questões estruturadas, com
-gabarito, metadados e rastreabilidade até a página de origem. Os documentos passam por um \textit{cluster} Kafka
-de três \textit{brokers} e são indexados em um \textit{cluster} Elasticsearch de três nós, com analisador para
-português e dicionário de sinônimos; uma API REST com cache e sessão em Redis atende um cliente web. Os serviços
-se autenticam por Kerberos e os usuários por LDAP, com dois perfis de acesso. Relatamos a qualidade da extração,
-a vazão de ingestão, a latência de busca, a taxa de acerto do cache e um experimento de falha induzida que
-terminou sem perda nem duplicação de documentos.
+baixa \nPdfs{} PDFs publicados pelo INEP e um extrator baseado em regras os transforma em \nQuestoes{} questões
+estruturadas, com gabarito, metadados e rastreabilidade até a página de origem. Os documentos passam por um
+\textit{cluster} Kafka de três \textit{brokers} e são indexados em um \textit{cluster} Elasticsearch de três nós,
+com analisador para português; uma API REST com cache e sessão em Redis atende um cliente web. Os serviços se
+autenticam por Kerberos e os usuários por LDAP, com dois perfis de acesso. Relatamos a qualidade da extração, a
+vazão de ingestão, a latência de busca, a taxa de acerto do cache e um experimento de falha induzida que terminou
+sem perda nem duplicação de documentos.
 \end{resumo}
 
 \section{Introdução}
@@ -59,11 +59,11 @@ diretrizes para dezenas de cursos \cite{inep}. O material está disperso em PDFs
 duas colunas, tabelas, fórmulas, figuras e, nas edições antigas, cadernos que reúnem vários cursos. Encontrar
 ``todas as questões sobre ética já aplicadas, em qualquer curso'' exige hoje abrir centenas de arquivos.
 
-Este trabalho constrói uma plataforma que resolve esse problema de ponta a ponta, em cinco camadas: ingestão
-(coleta e extração), mensageria (Kafka), índice (Elasticsearch), API com cache e sessão (Redis) e cliente web,
-atravessadas por uma camada de segurança (Kerberos entre serviços e LDAP para pessoas). O código, as
-configurações e os \textit{scripts} dos experimentos estão no repositório indicado na Seção~\ref{sec:divisao}, e
-toda a plataforma sobe com \cod{docker compose up}.
+Este trabalho constrói uma plataforma que resolve esse problema em cinco camadas: ingestão (coleta e extração),
+mensageria (Kafka), índice (Elasticsearch), API com cache e sessão (Redis) e cliente web, atravessadas por uma
+camada de segurança (Kerberos entre serviços e LDAP para pessoas). O código, as configurações e os
+\textit{scripts} dos experimentos estão no repositório indicado na Seção~\ref{sec:divisao}, e toda a plataforma
+sobe com \cod{docker compose up}.
 
 \section{Arquitetura}\label{sec:arq}
 
@@ -104,15 +104,14 @@ tracejadas: controle; pontilhada: emissão de \textit{tickets} Kerberos a todos 
 \end{figure}
 
 \textbf{Decisões de topologia.} A Tabela~\ref{tab:topo} resume as escolhas. O critério comum foi usar o menor
-arranjo que ainda tolera a perda de um nó em cada camada com estado, dentro dos 8~GB de memória do Docker. Três
-\textit{brokers} em modo KRaft \cite{kafka} são o mínimo para o quórum Raft sobreviver a uma falha, sem
-ZooKeeper. Com fator de replicação 3 e \cod{min.insync.replicas=2}, uma escrita com \cod{acks=all} só é
-confirmada quando está em dois discos, e o tópico continua aceitando escrita com um \textit{broker} fora. As seis
-partições não vêm do volume, que é pequeno, e sim do paralelismo desejado (até seis consumidores no grupo) e de
-ser múltiplo do número de \textit{brokers}, o que distribui as lideranças por igual. No Elasticsearch
-\cite{elastic}, três nós elegíveis a mestre evitam \textit{split-brain}, e três \textit{shards} com uma réplica
-colocam cada \textit{shard} em dois nós. Um único \textit{shard} bastaria para os \tamIndice{} do índice;
-optamos por três para exercitar a busca distribuída e discutimos o custo na Seção~\ref{sec:gargalos}.
+arranjo que tolera a perda de um nó em cada camada com estado, dentro dos 8~GB de memória do Docker. Três
+\textit{brokers} em modo KRaft \cite{kafka} são o mínimo para o quórum Raft sobreviver a uma falha. Com fator de
+replicação 3 e \cod{min.insync.replicas=2}, uma escrita com \cod{acks=all} só é confirmada quando está em dois
+discos, e o tópico segue aceitando escrita com um \textit{broker} fora. As seis partições não vêm do volume, que
+é pequeno, e sim do paralelismo desejado (até seis consumidores) e de ser múltiplo do número de \textit{brokers}.
+No Elasticsearch \cite{elastic}, três nós elegíveis a mestre evitam \textit{split-brain}, e três
+\textit{shards} com uma réplica colocam cada \textit{shard} em dois nós. Um único \textit{shard} bastaria para
+os \tamIndice{} do índice; optamos por três para exercitar a busca distribuída (Seção~\ref{sec:gargalos}).
 
 \begin{table}[!htb]
 \centering
@@ -125,7 +124,6 @@ Componente & Configuração & Justificativa \\
 \midrule
 Kafka & 3 nós KRaft (\textit{broker}+controlador) & quórum tolera 1 falha; sem ZooKeeper \\
 \cod{enade.questoes.v1} & 6 partições, RF 3, min ISR 2 & até 6 consumidores; escrita sobrevive a 1 \textit{broker} \\
-\cod{enade.questoes.dlq} & 3 partições, RF 3, retenção 30 dias & volume baixo; tempo para inspecionar e reprocessar \\
 Elasticsearch & 3 nós (mestre+dados) & eleição de mestre com maioria \\
 \cod{enade-questoes-v1} & 3 \textit{shards}, 1 réplica & cada \textit{shard} em 2 nós; leitura segue com 1 nó fora \\
 Consumidores & 2 instâncias, 1 grupo & 3 partições cada; uma assume as 6 se a outra cair \\
@@ -138,11 +136,9 @@ Redis & 1 nó, AOF, 256 MB, \cod{volatile-lfu} & cache é descartável; lista so
 
 \section{Ingestão: Kafka e Elasticsearch}\label{sec:ingestao}
 
-\textbf{Produtor.} O serviço \cod{produtor} lê os arquivos gerados pelo extrator e publica uma mensagem por
-questão, com o identificador da questão como chave. A chave fixa a partição, de modo que versões sucessivas da
-mesma questão ficam ordenadas. O produtor usa \cod{acks=all}, idempotência habilitada e compressão gzip. Um
-arquivo só é registrado como publicado depois que todas as suas mensagens foram confirmadas; se o processo cair
-no meio, a execução seguinte republica o arquivo inteiro.
+\textbf{Produtor.} O serviço \cod{produtor} publica uma mensagem por questão, com o identificador da questão como
+chave, \cod{acks=all}, idempotência habilitada e compressão gzip. Um arquivo só é registrado como publicado depois
+que todas as suas mensagens foram confirmadas; se o processo cair no meio, a execução seguinte o republica.
 
 \textbf{Consumidor.} O serviço \cod{consumidor} desliga o \textit{commit} automático e segue o ciclo: (1) lê um
 lote de até 500 mensagens; (2) valida cada uma contra o contrato de dados, um modelo Pydantic que rejeita campos
@@ -151,69 +147,60 @@ válidas em uma chamada \cod{\_bulk}; (4) só então confirma o \textit{offset}.
 pelo-menos-uma-vez: uma queda entre os passos 3 e 4 faz o lote ser relido.
 
 \textbf{Idempotência (RF10).} A releitura não duplica porque o \cod{\_id} do documento é o identificador
-determinístico da questão (\cod{ano-curso-rótulo}, por exemplo \cod{2021-sistemas-de-informacao-bacharelado-q09}). Reindexar o
-mesmo \cod{\_id} substitui o documento. O mesmo vale para reprocessar um PDF ou republicar um arquivo: o efeito
-final é o de exatamente-uma-vez sem depender de transações do Kafka \cite{kleppmann}.
+determinístico da questão (\cod{ano-curso-rótulo}, por exemplo \cod{2021-sistemas-de-informacao-bacharelado-q09}).
+Reindexar o mesmo \cod{\_id} substitui o documento, e o mesmo vale para reprocessar um PDF ou republicar um
+arquivo: o efeito final é o de exatamente-uma-vez sem depender de transações do Kafka \cite{kleppmann}.
 
-\textbf{Tratamento de erros (RF11).} Mensagem que não é JSON, que viola o contrato ou que o índice rejeita em
-definitivo (o \textit{mapping} é \cod{dynamic: strict}) vai para o tópico \cod{enade.questoes.dlq} dentro de um
-envelope com o motivo, o detalhe do erro e a posição de origem (tópico, partição e \textit{offset}), e o fluxo
-segue. No teste funcional publicamos sete mensagens, três delas inválidas (texto que não é JSON, ano fora do
-intervalo e campo não previsto): as quatro válidas foram indexadas e as três chegaram à DLQ com os motivos
-\cod{json\_invalido} e \cod{contrato\_violado}, sem interromper o consumo. Erros transitórios têm outro
-tratamento: se o Elasticsearch não responde ou devolve 429/5xx, o consumidor pausa as partições, mantém-se no
-grupo e tenta de novo com recuo exponencial de 1 a 30~s, sem avançar \textit{offset}.
-
-\textbf{Tolerância a falhas (RF09).} Em resumo, três mecanismos se somam: replicação no Kafka (o dado confirmado
-está em dois \textit{brokers}), \textit{commit} manual após a escrita (o consumidor retoma do último lote
-confirmado) e réplica no Elasticsearch (um nó pode cair sem perda de \textit{shard}). A
-Seção~\ref{sec:resiliencia} testa os três ao mesmo tempo.
+\textbf{Erros (RF11) e falhas (RF09).} Mensagem que não é JSON, que viola o contrato ou que o índice rejeita em
+definitivo (o \textit{mapping} é \cod{dynamic: strict}) vai para o tópico \cod{enade.questoes.dlq} em um envelope
+com o motivo, o detalhe do erro e a posição de origem, e o fluxo segue. No teste funcional, de sete mensagens
+publicadas, as quatro válidas foram indexadas e as três inválidas chegaram à DLQ com os motivos
+\cod{json\_invalido} e \cod{contrato\_violado}. Erros transitórios têm outro tratamento: se o Elasticsearch não
+responde ou devolve 429/5xx, o consumidor pausa as partições, mantém-se no grupo e tenta de novo com recuo
+exponencial de 1 a 30~s, sem avançar \textit{offset}. A Seção~\ref{sec:resiliencia} testa esses mecanismos junto
+com a replicação do Kafka e do Elasticsearch.
 
 \section{Busca e API}\label{sec:busca}
 
-\textbf{Mapeamento.} O índice separa três usos dos campos. Metadados de filtro e agregação (\cod{area},
-\cod{curso}, \cod{ano}, \cod{componente}, \cod{tipo\_questao}, \cod{competencias},
-\cod{objetos\_conhecimento}) são \cod{keyword} ou numéricos. Os textos (\cod{texto\_base}, \cod{enunciado},
-\cod{alternativas.texto}, \cod{padrao\_resposta}) são \cod{text} com o analisador de português, e os dois
-primeiros têm um subcampo \cod{exato}, sem radicalização, para premiar a frase literal. O código-fonte das
-mídias convertidas (\cod{midias.conteudo}) é armazenado sem ser indexado. O \textit{mapping} é estrito, de modo
-que um campo fora do contrato é rejeitado em vez de criar uma coluna nova por acidente.
+\textbf{Mapeamento.} Metadados de filtro e agregação (\cod{area}, \cod{curso}, \cod{ano}, \cod{componente},
+\cod{tipo\_questao}, \cod{competencias}, \cod{objetos\_conhecimento}) são \cod{keyword} ou numéricos. Os textos
+(\cod{texto\_base}, \cod{enunciado}, \cod{alternativas.texto}, \cod{padrao\_resposta}) são \cod{text} com o
+analisador de português, e os dois primeiros têm um subcampo \cod{exato}, sem radicalização, para premiar a frase
+literal.
 
 \textbf{Análise em português (RF13).} O analisador de indexação aplica, nesta ordem, \cod{lowercase},
 \cod{asciifolding}, remoção de \textit{stopwords} e o radicalizador \cod{brazilian}. O de busca insere, antes
-das \textit{stopwords}, um filtro \cod{synonym\_graph} ligado a um conjunto de sinônimos mantido pela API de
-sinônimos do Elasticsearch, com \nSinonimos{} regras do domínio (por exemplo, ``ética, moral, deontologia''). Três
-decisões merecem nota. A remoção de acentos vem antes de tudo para que ``etica'' e ``ética'' se encontrem; como
-isso inutilizaria a lista padrão de \textit{stopwords}, que é acentuada, usamos uma lista própria sem acentos.
-Os sinônimos são aplicados só na busca: o índice fica menor e o dicionário pode mudar sem reindexar. E a
-radicalização vem depois dos sinônimos, para que as regras sejam escritas em português corrente.
+das \textit{stopwords}, um filtro \cod{synonym\_graph} com \nSinonimos{} regras do domínio (por exemplo, ``ética,
+moral, deontologia''). Três decisões merecem nota. A remoção de acentos vem primeiro, para que ``etica'' e
+``ética'' se encontrem; como isso inutilizaria a lista padrão de \textit{stopwords}, que é acentuada, usamos uma
+lista própria sem acentos. Os sinônimos são aplicados só na busca: o índice fica menor e o dicionário muda sem
+reindexar. E a radicalização vem depois dos sinônimos, para que as regras sejam escritas em português corrente.
 
-\textbf{Consulta e relevância.} A busca textual é um \cod{bool}: no \cod{must}, um \cod{multi\_match} do tipo
-\cod{cross\_fields} com operador \cod{and} exige todos os termos, em qualquer combinação de campos, com pesos
-(enunciado 3; competências e objetos de conhecimento 2; texto-base 1,5); no \cod{should}, um \cod{multi\_match}
-de frase sobre os subcampos \cod{exato} eleva os documentos que contêm a expressão literal. Os filtros
-estruturados (RF12) vão no contexto \cod{filter}: combinam-se livremente, não alteram a pontuação e são
-reaproveitados pelo cache de filtros do Elasticsearch. O destaque (RF16) devolve trechos do enunciado com o
-termo entre marcas \cod{<mark>}, e a paginação usa \cod{from}/\cod{size} limitada aos dez mil primeiros
-resultados.
+\textbf{Consulta e relevância (RF12, RF16).} A busca é um \cod{bool}: no \cod{must}, um \cod{multi\_match} do tipo
+\cod{cross\_fields} com operador \cod{and} exige todos os termos, com pesos (enunciado 3; competências e objetos
+de conhecimento 2; texto-base 1,5); no \cod{should}, um \cod{multi\_match} de frase sobre os subcampos
+\cod{exato} eleva os documentos com a expressão literal. Os filtros estruturados vão no contexto \cod{filter}:
+combinam-se livremente e não alteram a pontuação. O destaque devolve trechos com o termo entre marcas
+\cod{<mark>}, e a paginação usa \cod{from}/\cod{size}, limitada aos dez mil primeiros resultados.
 
 \textbf{Interdisciplinaridade (RF14).} Uma mesma busca devolve questões de cursos diferentes por dois caminhos.
-O primeiro é o próprio modelo: todos os cursos estão em um índice único e o curso é apenas um filtro, então
-``ética'' traz questões de \nCursosEtica{} cursos (\nResEtica{} resultados). O segundo trata as questões de
-Formação Geral, que são idênticas nas provas de todos os cursos de uma edição: cada documento carrega um
-\textit{hash} do texto normalizado, e a opção ``agrupar equivalentes'' usa \cod{collapse} sobre esse campo com
-\cod{inner\_hits}, mostrando a questão uma vez e a lista de cursos em que foi aplicada. Para a mesma busca, o
-agrupamento reduz os \nResEtica{} resultados a \nGruposEtica{} questões distintas.
+O primeiro é o próprio modelo: há um índice único e o curso é apenas um filtro, então ``ética'' traz
+\nResEtica{} questões de \nCursosEtica{} cursos. O segundo trata a Formação Geral, que é idêntica nas provas de
+todos os cursos de uma edição: cada documento carrega um \textit{hash} do texto normalizado, e a opção ``agrupar
+equivalentes'' usa \cod{collapse} sobre esse campo com \cod{inner\_hits}, mostrando a questão uma vez e a lista
+de cursos em que foi aplicada. Na mesma busca, o agrupamento reduz os \nResEtica{} resultados a \nGruposEtica{}
+questões distintas.
 
 \textbf{Agregações (RF15).} Dois painéis são calculados no Elasticsearch: um histograma por ano com subagregação
-\cod{terms} em \cod{competencias} (evolução das competências ao longo das edições) e um \cod{terms} por curso com
-quebra por tipo de questão, contagem de anuladas e número de edições (distribuição quantitativa por curso).
+\cod{terms} em \cod{competencias} e um \cod{terms} por curso com quebra por tipo de questão e anuladas.
 
-\textbf{API (RF17).} A API em FastAPI expõe \nRotas{} rotas REST, documentadas em OpenAPI e navegáveis em
-\cod{/docs}. A Tabela~\ref{tab:rotas} lista as principais. Os códigos de estado seguem a semântica HTTP: 201 ao
-criar item na lista, 204 ao remover, 401 sem sessão, 403 com sessão sem permissão, 404 para recurso inexistente,
-422 para parâmetro inválido, 429 após cinco tentativas de \textit{login} malsucedidas e 503 quando uma
-dependência está fora.
+\textbf{API (RF17) e cliente (RF20).} A API em FastAPI expõe \nRotas{} rotas REST, documentadas em OpenAPI e
+navegáveis em \cod{/docs}; a Tabela~\ref{tab:rotas} lista as principais. Os códigos seguem a semântica HTTP: 201
+ao criar item na lista, 204 ao remover, 401 sem sessão, 403 com sessão sem permissão, 404, 422 para parâmetro
+inválido, 429 após cinco \textit{logins} malsucedidos e 503 quando uma dependência está fora. O cliente é uma
+página única servida por nginx, que também repassa \cod{/api} à API. Ele oferece busca com facetas, visão
+agrupada, detalhe da questão com tabelas em Markdown, fórmulas em \LaTeX{} e diagramas Mermaid renderizados,
+lista de questões, painéis e uma aba de saúde. Todo resultado mostra o PDF e a página de origem (RF06).
 
 \begin{table}[!htb]
 \centering
@@ -226,83 +213,65 @@ Rota & Função & Perfil \\
 \midrule
 \cod{POST /auth/login} & valida no LDAP e abre sessão no Redis & público \\
 \cod{GET /questoes} & busca, filtros, paginação, destaque, facetas & qualquer \\
-\cod{GET /questoes/\{id\}} & questão completa com mídias convertidas & qualquer \\
 \cod{GET /questoes/\{id\}/gabarito} & gabarito e padrão de resposta & Professor \\
 \cod{GET|POST|DELETE /carrinho} & lista de questões selecionadas & qualquer \\
-\cod{GET /carrinho/exportar} & simulado em PDF ou JSON & Professor \\
+\cod{GET /carrinho/exportar} & simulado em PDF ou JSON (RF21) & Professor \\
 \cod{GET /analises/*} & agregações dos painéis & Professor \\
-\cod{GET /health/detalhado} & estado de ES, Redis, LDAP e consumidores & qualquer \\
 \cod{GET /cache/estatisticas} & taxa de acerto do cache & Professor \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\textbf{Cliente web (RF20).} O cliente é uma página única servida por nginx, que também repassa \cod{/api} à
-API; assim página e API têm a mesma origem e o \textit{cookie} de sessão pode ser \cod{HttpOnly}. Ele oferece
-busca com facetas, a visão agrupada, o detalhe da questão com tabelas em Markdown, fórmulas em \LaTeX{} (KaTeX) e
-diagramas Mermaid renderizados, a lista de questões, os painéis e uma aba de saúde. Em todo resultado aparecem o
-PDF e a página de origem (RF06).
-
 \section{Cache e sessão}\label{sec:cache}
 
 \textbf{Cache de consultas (RF18).} A busca usa o padrão \textit{cache-aside}: a chave é formada pelo recurso,
 pela \textit{geração} do índice, pelo perfil do usuário e por um \textit{hash} dos parâmetros normalizados. A
-política de invalidação combina dois mecanismos. O primeiro é a expiração: cada chave tem TTL de 300~s (600~s
-nos painéis). O segundo é a invalidação por evento: a geração é um contador que o consumidor incrementa a cada
-lote indexado; como ela faz parte da chave, as respostas calculadas antes do lote deixam de ser encontradas e
-são removidas pelo TTL, sem varrer o espaço de chaves. O perfil na chave impede que uma resposta com gabarito,
-calculada para Professor, seja entregue a Estudante. Se o Redis falhar, a API responde direto do
-Elasticsearch.
+invalidação combina dois mecanismos. O primeiro é a expiração: cada chave tem TTL de 300~s (600~s nos painéis).
+O segundo é a invalidação por evento: a geração é um contador que o consumidor incrementa a cada lote indexado;
+como ela faz parte da chave, as respostas calculadas antes do lote deixam de ser encontradas e saem pelo TTL,
+sem varrer o espaço de chaves. O perfil na chave impede que uma resposta com gabarito, calculada para Professor,
+seja entregue a Estudante. Se o Redis falhar, a API responde direto do Elasticsearch. O Redis tem teto de 256~MB
+e despejo \cod{volatile-lfu}: sob pressão, saem primeiro as respostas de cache menos acessadas.
 
 \textbf{Sessão e lista (RF19).} O \textit{login} cria um \textit{token} aleatório de 256 bits e guarda os dados
-do usuário em \cod{sessao:<token>} com TTL de 8~h, renovado a cada uso. A lista de questões (o ``carrinho'') é um
-conjunto ordenado em \cod{carrinho:<token>}, com o instante de inclusão como pontuação, o mesmo TTL e limite de
-200 itens; ela persiste entre recargas de página e entre reinícios da API e do Redis (AOF ligado), e é apagada
-no \textit{logout}. A exportação (RF21) gera JSON ou um PDF de simulado com folha de gabarito.
-
-\textbf{Política de memória.} O Redis tem teto de 256~MB e despejo \cod{volatile-lfu}: sob pressão, saem
-primeiro as chaves com TTL menos acessadas, isto é, respostas de cache impopulares, antes de sessões e listas
-em uso. O ganho medido está na Seção~\ref{sec:latencia}.
+do usuário em \cod{sessao:<token>} com TTL de 8~h, renovado a cada uso. A lista de questões é um conjunto
+ordenado em \cod{carrinho:<token>}, com o instante de inclusão como pontuação, o mesmo TTL e limite de 200 itens;
+ela persiste entre recargas de página e reinícios da API e do Redis (AOF ligado), e é apagada no
+\textit{logout}. O ganho medido do cache está na Seção~\ref{sec:latencia}.
 
 \section{Segurança}\label{sec:seg}
 
 \textbf{Kerberos (RF22).} Um KDC MIT Kerberos \cite{kerberos} mantém o \textit{realm} \cod{ENADE.LOCAL} com dez
-\textit{principals}: \cod{kafka/kafka\{1,2,3\}}, \cod{HTTP/es0\{1,2,3\}} e quatro de serviço cliente
-(\cod{svc-produtor}, \cod{svc-consumidor}, \cod{svc-api}, \cod{svc-admin}). As chaves são aleatórias e
-exportadas em \textit{keytabs} para um volume; cada contêiner monta apenas a subpasta com o seu. No Kafka, os
-dois \textit{listeners} (clientes e controlador) usam \cod{SASL\_PLAINTEXT} com mecanismo GSSAPI, de modo que
-produtor, consumidor, réplicas e o quórum KRaft se autenticam por \textit{ticket}. No Elasticsearch, o
-\textit{realm} Kerberos valida o cabeçalho \cod{Authorization: Negotiate} (SPNEGO) de cada requisição HTTP. Os
-clientes Python exigem autenticação mútua: a resposta só é aceita se o servidor provar que possui a chave do
-\textit{principal} \cod{HTTP/<nó>}. Verificamos a identidade vista pelo servidor com \cod{\_security/\_authenticate},
-que devolve \cod{svc-api@ENADE.LOCAL} no \textit{realm} do tipo \cod{kerberos}.
+\textit{principals}: \cod{kafka/kafka\{1,2,3\}}, \cod{HTTP/es0\{1,2,3\}} e quatro de serviço cliente. As chaves
+são aleatórias e exportadas em \textit{keytabs} para um volume; cada contêiner monta apenas o seu. No Kafka, os
+dois \textit{listeners} (clientes e controlador) usam \cod{SASL\_PLAINTEXT} com GSSAPI, de modo que produtor,
+consumidor, réplicas e o quórum KRaft se autenticam por \textit{ticket}. No Elasticsearch, o \textit{realm}
+Kerberos valida o cabeçalho \cod{Authorization: Negotiate} (SPNEGO) de cada requisição. Os clientes Python exigem
+autenticação mútua: a resposta só é aceita se o servidor provar que possui a chave do \textit{principal}
+\cod{HTTP/<nó>}. A rota \cod{\_security/\_authenticate} confirma a identidade vista pelo servidor:
+\cod{svc-api@ENADE.LOCAL}, \textit{realm} do tipo \cod{kerberos}.
 
-\textbf{Autorização entre serviços.} Autenticar não basta, então cada \textit{principal} recebe o mínimo. No
-Kafka, com \cod{allow.everyone.if.no.acl.found=false}, as ACLs permitem a \cod{svc-produtor} apenas escrever no
-tópico de questões e a \cod{svc-consumidor} ler esse tópico no seu grupo e escrever na DLQ. No Elasticsearch,
-\cod{svc-consumidor} é mapeado para um papel que só indexa e \cod{svc-api} para um papel só de leitura: uma
-tentativa de escrita com o \textit{ticket} da API devolve 403.
+\textbf{Autorização entre serviços.} Cada \textit{principal} recebe o mínimo. No Kafka, com
+\cod{allow.everyone.if.no.acl.found=false}, as ACLs permitem a \cod{svc-produtor} apenas escrever no tópico de
+questões, a \cod{svc-consumidor} ler esse tópico no seu grupo e escrever na DLQ, e a \cod{svc-api} apenas
+descrever o tópico e o grupo, para medir o \textit{lag}. No Elasticsearch, \cod{svc-consumidor} tem um papel que
+só indexa e \cod{svc-api} um papel só de leitura: uma escrita com o \textit{ticket} da API devolve 403.
 
-\textbf{LDAP (RF23).} A árvore OpenLDAP (\cod{dc=enade,dc=local}) tem \cod{ou=pessoas}, com entradas
-\cod{inetOrgPerson} e senhas em SSHA, e \cod{ou=grupos}, com os \cod{groupOfNames} \cod{professores} e
-\cod{estudantes}. No \textit{login}, a API usa uma conta de serviço somente leitura para localizar o
-\cod{uid}, valida a senha com um \textit{bind} no DN do usuário e lê os grupos de que ele é membro. A API não
-armazena senhas, e o filtro de busca tem os caracteres especiais escapados para impedir injeção LDAP.
-
-\textbf{Perfis e negação explícita (RF24 e RF25).} O grupo define o perfil. Para Estudante, a API retira do
-\cod{\_source} o gabarito, o padrão de resposta e a origem do gabarito ainda no Elasticsearch, de modo que esses
-dados não chegam a trafegar. As rotas da Tabela~\ref{tab:rotas} marcadas como Professor passam por uma dependência
-que devolve 403 com mensagem explícita. No teste com o usuário \cod{joao.silva} (Estudante), as quatro rotas
+\textbf{LDAP e perfis (RF23 a RF25).} A árvore OpenLDAP tem \cod{ou=pessoas}, com senhas em SSHA, e
+\cod{ou=grupos}, com \cod{professores} e \cod{estudantes}. No \textit{login}, a API localiza o \cod{uid} com uma
+conta de serviço somente leitura, valida a senha com um \textit{bind} no DN do usuário e lê os grupos, que
+definem o perfil; ela não armazena senhas. Para Estudante, a
+API retira do \cod{\_source} o gabarito e o padrão de resposta ainda no Elasticsearch, de modo que esses dados
+não chegam a trafegar. As rotas marcadas como Professor na Tabela~\ref{tab:rotas} passam por uma dependência que
+devolve 403 com mensagem explícita. No teste com o usuário \cod{joao.silva} (Estudante), as quatro rotas
 restritas (gabarito, painéis, exportação e estatísticas de cache) responderam 403, enquanto a busca e a lista
-responderam 200; sem sessão, a resposta é 401. O cliente web exibe o 403 em vez de esconder os botões, o que
-permite demonstrá-lo.
+responderam 200; sem sessão, a resposta é 401. O cliente web exibe o 403 em vez de esconder os botões.
 
-\textbf{Segredos (RNF08).} Nenhuma credencial está no repositório: as senhas ficam em um arquivo \cod{.env}
-ignorado pelo Git e gerado por \textit{script}; \textit{keytabs} e certificados nascem em volumes em tempo de
-execução. \textbf{Limitações:} o tráfego interno é autenticado, mas não cifrado (\cod{SASL\_PLAINTEXT} e HTTP),
-o que seria inaceitável fora de uma rede de laboratório; o transporte entre nós do Elasticsearch usa TLS mútuo,
-porque o produto não oferece Kerberos nessa camada; e o \textit{realm} Kerberos do Elasticsearch exige a licença
-de avaliação de 30 dias.
+\textbf{Segredos (RNF08) e limitações.} Nenhuma credencial está no repositório: as senhas ficam em um arquivo
+\cod{.env} ignorado pelo Git e gerado por \textit{script}; \textit{keytabs} e certificados nascem em volumes em
+tempo de execução. O tráfego interno é autenticado, mas não cifrado (\cod{SASL\_PLAINTEXT} e HTTP), o que seria
+inaceitável fora de uma rede de laboratório; o transporte entre nós do Elasticsearch usa TLS mútuo; e o
+\textit{realm} Kerberos do Elasticsearch exige a licença de avaliação de 30 dias.
 
 \input{secao-avaliacao}
 

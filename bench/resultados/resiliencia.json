@@ -1,0 +1,22 @@
+{
+ "esperado": 20106,
+ "no_indice": 20106,
+ "ids_distintos_aprox": 20102,
+ "perdidos": 0,
+ "duplicados": 0,
+ "produtor": {
+  "ts": "2026-11-26T05:13:18.929+00:00",
+  "nivel": "INFO",
+  "servico": "produtor",
+  "msg": "publicação concluída",
+  "enviadas": 20106,
+  "confirmadas": 20106,
+  "falhas": 0,
+  "arquivos": 498,
+  "pulados": 0,
+  "segundos": 25.354,
+  "msgs_por_s": 793.0,
+  "topico": "enade.questoes.v1",
+  "fim": "2026-11-26T05:13:18+00:00"
+ }
+}

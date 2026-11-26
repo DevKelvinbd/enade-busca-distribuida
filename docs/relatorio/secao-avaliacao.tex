@@ -2,33 +2,34 @@
 
 \textbf{Ambiente.} Todos os experimentos rodaram em um único computador portátil (Apple M4, 10 núcleos, 16~GB),
 com o Docker limitado a 10~vCPUs e 7,75~GB. Clientes de carga, \textit{brokers}, nós de busca e API disputam os
-mesmos núcleos, e o computador executava outras tarefas durante as medições. Os números a seguir são, portanto,
-um piso do que a arquitetura entrega, e não uma medida de capacidade. Os \textit{scripts} estão em \cod{bench/} e
-cada experimento é reproduzido por um alvo do \cod{Makefile}.
+mesmos núcleos: os números são um piso do que a arquitetura entrega, e não uma medida de capacidade. Quando uma
+repetição destoou por carga externa, isso está dito. Cada experimento é reproduzido por um alvo do \cod{Makefile}.
 
 \subsection{Vazão de ingestão e \textit{lag} (RNF02)}
 
 Com o índice vazio, o produtor publica as \vazaoDocs{} questões e um amostrador registra, a cada segundo, a
 contagem de documentos no índice e o \textit{lag} do grupo de consumidores (mensagens publicadas e ainda não
-confirmadas). A Figura~\ref{fig:ingestao} mostra as duas séries. O produtor publicou a \vazaoProdutor{}
+confirmadas). O produtor publicou a \vazaoProdutor{}
 mensagens/s e os dois consumidores indexaram a \vazaoIndexacao{} documentos/s, concluindo em \vazaoSegundos{}~s.
-O \textit{lag} chegou a \lagMaximo{} mensagens e voltou a zero: o produtor é mais rápido que a indexação, e o
-Kafka absorve a diferença, que é o papel do \textit{buffer} nesta arquitetura. \discIngestao
-
-\begin{figure}[!htb]
-\centering
-\includegraphics[width=\textwidth]{figuras/ingestao}
-\caption{Ingestão do acervo completo com o índice vazio: documentos pesquisáveis (acima) e \textit{lag} do grupo
-de consumidores (abaixo).}
-\label{fig:ingestao}
-\end{figure}
+O \textit{lag}, lido nos \textit{brokers} (fim de cada partição menos o \textit{offset} confirmado pelo grupo),
+oscilou entre 250 e \lagMaximo{} mensagens e zerou ao fim. Esse valor é da ordem de um lote do consumidor (500
+mensagens): os consumidores acompanham o produtor, e quem limita a ingestão é a publicação (leitura dos arquivos,
+compressão e espera pela confirmação de duas réplicas), não a indexação. Numa repetição com o computador sob
+carga externa, a indexação caiu para 574 documentos/s. A extração, etapa anterior, é mais lenta: 13,3 questões/s
+nas provas com camada de texto.
 
 \subsection{Falha induzida durante a ingestão (RNF04)}\label{sec:resiliencia}
 
 Repetimos a ingestão com o índice vazio e, durante a publicação, encerramos processos com \cod{SIGKILL}, sem
 chance de desligamento limpo, nesta ordem: (1) um consumidor; (2) o \textit{broker} \cod{kafka2}; (3) o nó
 \cod{es03}; (4) o consumidor restante, deixando o tópico sem leitor; (5) religamos tudo. A
-Figura~\ref{fig:resiliencia} mostra o experimento. \discResiliencia
+Figura~\ref{fig:resiliencia} mostra o experimento. Após a queda do primeiro consumidor (1), o segundo assumiu as
+seis partições e a indexação seguiu. A queda do \textit{broker} (2) não interrompeu a publicação: com duas das
+três réplicas em sincronia, o produtor confirmou as 20.106 mensagens, sem falhas, em 25~s. A queda do nó de busca
+(3) também não interrompeu a escrita, pois cada \textit{shard} tinha cópia em outro nó. Sem nenhum consumidor (4), o índice
+parou em 9.356 documentos e o \textit{lag} estacionou em 10.833 mensagens: o Kafka reteve o que faltava. Religados
+os serviços (5), a indexação recomeçou 14~s depois (partida dos processos, autenticação Kerberos e entrada no
+grupo) e terminou aos 67~s, com o \textit{cluster} de volta ao estado verde.
 
 \begin{figure}[!htb]
 \centering
@@ -38,13 +39,18 @@ Figura~\ref{fig:resiliencia} mostra o experimento. \discResiliencia
 \label{fig:resiliencia}
 \end{figure}
 
-Ao final, o índice tinha \resNoIndice{} documentos para \resEsperado{} identificadores distintos publicados:
-\textbf{\resPerdidos{} perdidos e \resDuplicados{} duplicados}. O resultado decorre das decisões da
+Ao final, o índice tinha \resNoIndice{} documentos para \resEsperado{} identificadores publicados:
+\textbf{\resPerdidos{} perdidos e \resDuplicados{} duplicados}, conferidos pela comparação, um a um, dos
+identificadores do índice com os dos arquivos extraídos. Um detalhe do gráfico evidencia a idempotência: no
+patamar, documentos e \textit{lag} somam 20.189, isto é, 83 a mais que o total. São mensagens que o consumidor
+indexou, mas cujo \textit{offset} não chegou a confirmar antes do \cod{SIGKILL}. Elas foram relidas e regravadas
+sobre o mesmo \cod{\_id}, e o índice registra exatamente 83 documentos substituídos (\cod{docs.deleted}).
+Repetimos o experimento duas vezes, com o mesmo resultado. Ele decorre das decisões da
 Seção~\ref{sec:ingestao}. A queda do \textit{broker} não perde mensagens confirmadas porque cada uma está em
 dois discos antes do \cod{acks}; a queda do nó de busca não perde documentos porque cada \textit{shard} tem
 réplica em outro nó; e a queda dos consumidores apenas faz o último lote não confirmado ser relido, o que a
-escrita por \cod{\_id} determinístico torna inofensivo. O que o experimento não cobre: perda simultânea de dois
-\textit{brokers} ou de dois nós de busca, e corrupção de disco.
+escrita por \cod{\_id} determinístico torna inofensivo. O experimento não cobre a perda simultânea de dois
+\textit{brokers} ou de dois nós de busca.
 
 \subsection{Latência da busca e efeito do cache (RNF01)}\label{sec:latencia}
 
@@ -64,82 +70,80 @@ são as metas do RNF01 para o p95: 500~ms sem cache e 50~ms com cache.}
 \label{fig:latencia}
 \end{figure}
 
-\discLatencia
+\textbf{Sem cache}, o p95 vai de \textbf{45~ms} com um usuário a \textbf{\pNoventaCincoSem~ms} com dez, dentro
+da meta de 500~ms, e a ultrapassa com 25 usuários (616~ms). A vazão satura em cerca de 80 requisições/s a partir
+de cinco usuários; daí em diante a latência cresce quase na proporção da concorrência, o que caracteriza fila
+diante de um recurso esgotado. Esse recurso é a CPU dos três nós de busca: cada consulta executa a busca textual,
+seis agregações para as facetas e o destaque. \textbf{Com cache}, a vazão sobe para \rpsCom{} requisições/s com
+dez usuários (8,4 vezes a do modo sem cache) e o p95 fica em \textbf{\pNoventaCincoCom~ms}, dentro da meta de
+50~ms; com 25 usuários chega a 85~ms. A taxa de acerto ficou entre 94,6\,\% e 97,5\,\%. Como o p95 geral mistura
+acertos e faltas, medimos os dois em separado: a dez usuários, o p95 das respostas vindas do cache é de
+\pNoventaCincoHit~ms e o das faltas, \pNoventaCincoMiss~ms. Em resumo, as duas metas do RNF01 são atendidas até dez
+usuários simultâneos neste computador e deixam de ser a partir de 25. A medida é sensível ao ambiente: numa
+repetição com carga externa, o p95 sem cache a dez usuários foi de 698~ms.
 
 \subsection{Escalabilidade e observabilidade (RNF05, RNF06)}
 
-O acervo é pequeno para os padrões de Big Data (\nQuestoes{} documentos, \tamIndice{} no índice), mas a
-arquitetura cresce sem redesenho em cada camada. No Kafka, o tópico tem seis partições e hoje dois consumidores:
-subir \cod{CONSUMIDORES=6} triplica o paralelismo de indexação sem alterar código, e novos \textit{brokers}
-recebem partições por reatribuição. No Elasticsearch, o índice é acessado por um \textit{alias}: um índice novo
-com mais \textit{shards} pode ser preenchido e trocado sem indisponibilidade, e novos nós recebem
-\textit{shards} por rebalanceamento. A API não guarda estado em memória, pois sessão, lista e cache estão no
-Redis; assim, várias réplicas podem atender atrás do nginx. O ponto que não escala horizontalmente é o Redis,
-único nó; como ele guarda apenas dados reconstruíveis ou de sessão, a evolução natural é um par com réplica e
-Sentinel. Para observar a plataforma, todos os serviços Python emitem registros em JSON; a API e os consumidores
-expõem métricas no formato Prometheus (latência por rota, acertos e erros de cache, documentos indexados,
-mensagens na DLQ, \textit{lag}); e a rota \cod{/health/detalhado} agrega o estado do Elasticsearch, do Redis, do
-LDAP e dos consumidores, que o cliente exibe na aba Saúde.
+O acervo é pequeno para os padrões de Big Data (\nQuestoes{} documentos, \tamIndice{} no índice), mas cada
+camada cresce sem redesenho. No Kafka, o tópico tem seis partições e hoje dois consumidores: subir
+\cod{CONSUMIDORES=6} triplica o paralelismo de indexação sem alterar código. No Elasticsearch, o índice é
+acessado por um \textit{alias}: um índice novo, com mais \textit{shards}, pode ser preenchido e trocado sem
+indisponibilidade, e novos nós recebem \textit{shards} por rebalanceamento. A API não guarda estado em memória
+(sessão, lista e cache estão no Redis), então réplicas podem atender atrás do nginx. O ponto que não escala
+horizontalmente é o Redis, de nó único. Para observação, os serviços emitem registros em JSON; API e consumidores
+expõem métricas Prometheus (latência por rota, acertos de cache, documentos indexados, mensagens na DLQ); e a
+rota \cod{/health/detalhado} agrega o estado de Elasticsearch, Redis, LDAP e consumidores, exibido na aba Saúde.
 
 \section{Gargalos e Lições Aprendidas}\label{sec:gargalos}
 
-\textbf{Gargalos.} \discGargalos
+\textbf{Gargalos.} (i) \textit{Serialização na API.} Na primeira medição com cache, dez usuários obtinham só 78
+requisições/s, com p95 de 313~ms. O perfil de uma resposta em cache mostrou 2,7~ms na lógica da rota e cerca de
+10~ms para desserializar os 40~KB vindos do Redis e serializá-los de novo. Passamos a enviar ao cliente o texto
+guardado, unimos em um \textit{pipeline} as idas ao Redis da sessão e subimos de dois para quatro processos da
+API: o resultado são os \rpsCom{} requisições/s e o p95 de \pNoventaCincoCom~ms da Tabela~\ref{tab:latencia}.
+(ii) \textit{Busca sem cache.} O limite de 80 requisições/s é de CPU do Elasticsearch. Três \textit{shards}
+para um índice de \tamIndice{} distribuem cada consulta sem necessidade; a hipótese de que um único
+\textit{shard} reduz esse custo não foi medida. (iii) \textit{Cliente Kafka.} Com fila
+acumulada, o consumidor falhava com ``Invalid frame length'': a biblioteca limita o quadro de rede a 1.000.000
+de bytes, menos que uma partição cheia (1~MiB). O defeito só apareceu quando o \textit{lag} cresceu, e foi
+corrigido elevando o limite. (iv) \textit{OCR.} As 22 provas de 2009 sem camada de texto levaram 44~min, contra
+24~min para todo o restante do acervo.
+
 
 \textbf{Lições.} (i) A qualidade do dado foi decidida na extração, não na busca: as correções que mais elevaram
 o acerto na amostra~A (separação entre texto-base e enunciado, de 42 para 55 acertos em 60, e eliminação de
-tabelas e figuras falsas, de 49 para 57) são de engenharia de PDF, e nenhuma configuração do índice as
-compensaria. (ii) Reservar uma segunda amostra, nunca usada para corrigir o extrator, mostrou que a primeira
-superestimava o acerto em doze pontos percentuais. (iii) Com identificador determinístico, a semântica
-pelo-menos-uma-vez do Kafka foi suficiente; transações de exatamente-uma-vez trariam complexidade sem benefício
-aqui. (iv) Um contrato de dados estrito, compartilhado entre extrator e consumidor, transformou erros silenciosos
-em mensagens na DLQ com motivo: antes de proibirmos campos desconhecidos, uma mensagem com campo a mais era
-indexada sem aviso. (v) Kerberos custou mais em configuração do que em código, e gerar os \textit{keytabs} em
-tempo de execução, em volume, manteve o repositório sem segredos. (vi) Colocar a geração do índice na chave do
-cache dispensou varrer chaves e tornou a invalidação uma operação de custo constante.
+tabelas e figuras falsas, de 49 para 57) são de engenharia de PDF. (ii) Reservar uma segunda amostra, nunca usada
+para corrigir o extrator, mostrou que a primeira superestimava o acerto em doze pontos percentuais. (iii) Os
+dois defeitos de desempenho só apareceram sob carga real (fila acumulada e dezenas de usuários), e não nos testes
+funcionais.
 
 \section{Conclusão}
 
-A plataforma cobre o fluxo completo exigido: coleta \nPdfs{} PDFs do INEP, extrai \nQuestoes{} questões com
-rastreabilidade até a página, transporta-as por Kafka com entrega confiável, indexa-as no Elasticsearch com
-análise para português e as serve por uma API com cache, sessão e perfis de acesso, com Kerberos entre os
-serviços e LDAP para as pessoas. \discConclusao{} As principais limitações são a qualidade da extração em
-questões com conteúdo não textual (\acertoB{} de acerto pleno na amostra independente), a ausência de conversão
-de diagramas para Mermaid e o tráfego interno autenticado, mas não cifrado. Como trabalhos futuros, propomos
-converter figuras com um modelo multimodal e medir a taxa de erro dessa etapa, validar as competências
-atribuídas por regras com apoio de docentes e repetir os experimentos em mais de uma máquina.
+A plataforma cobre o fluxo exigido, do PDF do INEP ao navegador, com Kerberos entre os serviços e LDAP para as
+pessoas. Nos experimentos, a ingestão indexou \vazaoIndexacao{} documentos/s com \textit{lag} máximo de
+\lagMaximo{} mensagens; a busca respondeu com p95 de \pNoventaCincoSem~ms sem cache e \pNoventaCincoCom~ms com
+cache a dez usuários simultâneos, com \taxaAcerto{} de acerto; e a falha induzida terminou sem perda nem
+duplicação. As principais limitações são a qualidade da extração em questões com conteúdo não textual
+(\acertoB{} de acerto pleno na amostra independente), a conversão de diagramas restrita a uma prova de conceito e
+o tráfego interno não cifrado. Como trabalhos futuros, propomos converter figuras com um modelo multimodal,
+medindo a taxa de erro dessa etapa, e repetir os experimentos em mais de uma máquina.
 
 \section{Divisão de Tarefas}\label{sec:divisao}
 
-Repositório: \url{https://github.com/DevKelvinbd/enade-busca-distribuida}. A Tabela~\ref{tab:divisao} indica o
-responsável por cada frente; todos participaram dos experimentos e da revisão do relatório. O assistente de IA
-declarado na Seção~\ref{sec:coleta} apoiou a escrita de código e a conferência das amostras, sob revisão dos
-integrantes.
-
-\begin{table}[!htb]
-\centering
-\caption{Divisão de tarefas.}
-\label{tab:divisao}
-\small
-\begin{tabularx}{\textwidth}{@{}l Y@{}}
-\toprule
-Integrante & Responsabilidades \\
-\midrule
-\integranteA & arquitetura e topologia, Docker Compose, \textit{clusters} Kafka e Elasticsearch, observabilidade \\
-\integranteB & coletor, extrator de PDFs, contrato de dados, produtor, consumidor e DLQ \\
-\integranteC & modelagem do índice, analisador e sinônimos, consultas, API de busca e cliente web \\
-\integranteD & cache, sessão e lista no Redis, exportação, testes de carga e gráficos \\
-\integranteE & Kerberos, LDAP e perfis de acesso, experimento de falha induzida, vídeo e relatório \\
-\bottomrule
-\end{tabularx}
-\end{table}
+Cada integrante respondeu por uma frente, e todos participaram dos experimentos e da revisão. \textbf{\integranteA}: arquitetura, Docker Compose,
+\textit{clusters} Kafka e Elasticsearch e observabilidade. \textbf{\integranteB}: coletor, extrator de PDFs,
+contrato de dados, produtor, consumidor e DLQ. \textbf{\integranteC}: índice, analisador e sinônimos, consultas,
+API de busca e cliente web. \textbf{\integranteD}: cache, sessão e lista no Redis, exportação, testes de carga e
+gráficos. \textbf{\integranteE}: Kerberos, LDAP e perfis, experimento de falha induzida, vídeo e relatório. O
+assistente de IA declarado na Seção~\ref{sec:coleta} apoiou o código e a conferência das amostras, sob revisão
+dos integrantes. Repositório: \url{https://github.com/DevKelvinbd/enade-busca-distribuida}.
 
 \begin{thebibliography}{9}
-\bibitem[INEP 2026]{inep} INEP (2026). Exame Nacional de Desempenho dos Estudantes (ENADE): provas e gabaritos. Instituto
-Nacional de Estudos e Pesquisas Educacionais Anísio Teixeira.
-\url{https://www.gov.br/inep/pt-br/areas-de-atuacao/avaliacao-e-exames-educacionais/enade/provas-e-gabaritos}.
+\bibitem[INEP 2026]{inep} INEP (2026). Exame Nacional de Desempenho dos Estudantes (ENADE): provas e gabaritos.
+\url{https://www.gov.br/inep} (Avaliação e Exames Educacionais, ENADE).
 \bibitem[Apache 2025]{kafka} Apache Software Foundation (2025). Apache Kafka 3.9 Documentation.
 \url{https://kafka.apache.org/39/documentation.html}.
-\bibitem[Elastic 2025]{elastic} Elastic (2025). Elasticsearch Guide 8.19. \url{https://www.elastic.co/guide/en/elasticsearch/reference/8.19/}.
+\bibitem[Elastic 2025]{elastic} Elastic (2025). Elasticsearch Guide 8.19. \url{https://www.elastic.co/guide}.
 \bibitem[Kleppmann 2017]{kleppmann} Kleppmann, M. (2017). \textit{Designing Data-Intensive Applications}. O'Reilly Media.
 \bibitem[Neuman et al. 2005]{kerberos} Neuman, C., Yu, T., Hartman, S. e Raeburn, K. (2005). The Kerberos Network Authentication
 Service (V5). RFC 4120, IETF.

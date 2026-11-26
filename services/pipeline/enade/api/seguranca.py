@@ -128,15 +128,16 @@ def sessao_atual(
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Autenticação necessária",
                             headers={"WWW-Authenticate": "Bearer"})
-    bruto = r().get(f"sessao:{token}")
+    # sessão deslizante: cada uso renova a validade da sessão e do carrinho. Leitura e renovação vão
+    # em um único pipeline (uma ida ao Redis por requisição autenticada, em vez de duas).
+    p = r().pipeline()
+    p.get(f"sessao:{token}")
+    p.expire(f"sessao:{token}", CFG.sessao_ttl_s)
+    p.expire(f"carrinho:{token}", CFG.sessao_ttl_s)
+    bruto = p.execute()[0]
     if not bruto:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sessão expirada ou inválida",
                             headers={"WWW-Authenticate": "Bearer"})
-    # sessão deslizante: cada uso renova a validade da sessão e do carrinho
-    p = r().pipeline()
-    p.expire(f"sessao:{token}", CFG.sessao_ttl_s)
-    p.expire(f"carrinho:{token}", CFG.sessao_ttl_s)
-    p.execute()
     return Sessao(token, Usuario(**json.loads(bruto)))
 
 

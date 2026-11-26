@@ -40,6 +40,8 @@ $K/kafka-acls.sh $CMD --add --allow-principal User:svc-produtor --producer --top
 $K/kafka-acls.sh $CMD --add --allow-principal User:svc-consumidor --consumer --topic "$TOPICO" --group "$GRUPO" >/dev/null
 $K/kafka-acls.sh $CMD --add --allow-principal User:svc-consumidor --producer --topic "$DLQ" >/dev/null
 $K/kafka-acls.sh $CMD --add --allow-principal User:svc-consumidor --operation Describe --operation Read --topic "$DLQ" >/dev/null
+# a API só observa: descreve o tópico e o grupo para medir o lag (saúde e experimentos); não lê nem escreve
+$K/kafka-acls.sh $CMD --add --allow-principal User:svc-api --operation Describe --topic "$TOPICO" --group "$GRUPO" >/dev/null
 # leitura da DLQ para inspeção/reprocessamento pelo administrador já é coberta por super.users
 
 echo "[kafka-init] tópicos:"

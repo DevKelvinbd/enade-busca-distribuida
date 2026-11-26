@@ -184,7 +184,8 @@ def experimentos() -> None:
     faltam = ["vazaoDocs", "vazaoProdutor", "vazaoIndexacao", "vazaoSegundos", "lagMaximo", "resEsperado",
               "resNoIndice", "resPerdidos", "resDuplicados", "resSegundos", "pCinquentaSem", "pNoventaCincoSem",
               "pNoventaNoveSem", "pCinquentaCom", "pNoventaCincoCom", "pNoventaNoveCom", "taxaAcerto", "vusRef",
-              "rpsSem", "rpsCom", "ganhoCache"]
+              "rpsSem", "rpsCom", "ganhoCache", "pCinquentaHit", "pNoventaCincoHit", "pNoventaNoveHit",
+              "pNoventaCincoMiss"]
     for m in faltam:
         N.setdefault(m, "??")
     if (RES / "vazao.json").exists():
@@ -218,6 +219,9 @@ def experimentos() -> None:
                 N["pCinquentaSem"], N["pNoventaCincoSem"], N["pNoventaNoveSem"] = (ms(float(s[k])) for k in ("p50_ms", "p95_ms", "p99_ms"))
                 N["pCinquentaCom"], N["pNoventaCincoCom"], N["pNoventaNoveCom"] = (ms(float(c[k])) for k in ("p50_ms", "p95_ms", "p99_ms"))
                 N["taxaAcerto"] = dec(100 * float(c["taxa_acerto"]), 1) + r"\,\%"
+                if c.get("hit_p95_ms"):
+                    N["pCinquentaHit"], N["pNoventaCincoHit"], N["pNoventaNoveHit"] = (ms(float(c[k])) for k in ("hit_p50_ms", "hit_p95_ms", "hit_p99_ms"))
+                    N["pNoventaCincoMiss"] = ms(float(c["miss_p95_ms"]))
                 N["rpsSem"], N["rpsCom"] = milhar(float(s["rps"])), milhar(float(c["rps"]))
                 N["ganhoCache"] = dec(float(s["p95_ms"]) / max(float(c["p95_ms"]), 0.001), 0)
                 J.update(p95_sem=float(s["p95_ms"]), p95_com=float(c["p95_ms"]), taxa_acerto=float(c["taxa_acerto"]))
@@ -246,9 +250,9 @@ def plataforma() -> None:
         api("/auth/login", {"usuario": "ana.souza", "senha": env["LDAP_SENHA_PROFESSOR"]})
         r = api("/questoes?q=%C3%A9tica&tamanho=1")
         g = api("/questoes?q=%C3%A9tica&tamanho=1&agrupar=true")
-        N["nResEtica"], N["nGruposEtica"] = milhar(r["total"]), milhar(g["total"])
+        N["nResEtica"], N["nGruposEtica"] = milhar(r["total"]), milhar(g["grupos"])
         N["nCursosEtica"] = str(r["cursos_distintos"])
-        J.update(etica_total=r["total"], etica_grupos=g["total"], etica_cursos=r["cursos_distintos"])
+        J.update(etica_total=r["total"], etica_grupos=g["grupos"], etica_cursos=r["cursos_distintos"])
         rotas = api("/openapi.json")["paths"]
         N["nRotas"] = str(sum(len([m for m in v if m in ("get", "post", "put", "delete", "patch")]) for v in rotas.values()))
     except Exception as e:  # noqa: BLE001

@@ -1,0 +1,10 @@
+{
+ "documentos": 20106,
+ "produtor_segundos": 26.896,
+ "produtor_msgs_por_s": 747.6,
+ "indexacao_segundos": 28.0,
+ "indexacao_docs_por_s": 717.6,
+ "ponta_a_ponta_segundos": 36.8,
+ "lag_maximo": 577,
+ "lag_maximo_informado_pelos_consumidores": 450
+}

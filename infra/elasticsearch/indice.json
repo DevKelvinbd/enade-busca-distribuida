@@ -1,0 +1,132 @@
+{
+  "settings": {
+    "number_of_shards": 3,
+    "number_of_replicas": 1,
+    "refresh_interval": "5s",
+    "analysis": {
+      "filter": {
+        "pt_stop": {
+          "type": "stop",
+          "stopwords": ["a","as","o","os","um","uma","uns","umas","de","da","do","das","dos","em","no","na","nos","nas","ao","aos","para","por","pela","pelo","pelas","pelos","com","sem","sob","sobre","entre","ate","que","se","e","ou","mas","como","mais","menos","muito","ja","so","tambem","nao","sim","ser","sao","foi","era","sera","estar","esta","estao","ter","tem","ha","seu","sua","seus","suas","este","esta","esse","essa","isso","isto","aquele","aquela","qual","quais","quando","onde","quem","cujo","cuja","ele","ela","eles","elas","lhe","the"]
+        },
+        "pt_stem": { "type": "stemmer", "language": "brazilian" },
+        "pt_sinonimos": {
+          "type": "synonym_graph",
+          "synonyms_set": "enade-sinonimos",
+          "updateable": true
+        }
+      },
+      "analyzer": {
+        "ptbr_indice": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding", "pt_stop", "pt_stem"]
+        },
+        "ptbr_busca": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding", "pt_sinonimos", "pt_stop", "pt_stem"]
+        },
+        "ptbr_exato": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding"]
+        }
+      },
+      "normalizer": {
+        "minusculo": { "type": "custom", "filter": ["lowercase", "asciifolding"] }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "id": { "type": "keyword" },
+      "versao_esquema": { "type": "short" },
+
+      "ano": { "type": "short" },
+      "area": { "type": "keyword" },
+      "curso": {
+        "type": "keyword",
+        "fields": { "texto": { "type": "text", "analyzer": "ptbr_indice", "search_analyzer": "ptbr_busca" } }
+      },
+      "curso_slug": { "type": "keyword" },
+      "grau": { "type": "keyword" },
+      "componente": { "type": "keyword" },
+      "tipo_questao": { "type": "keyword" },
+      "numero": { "type": "short" },
+      "rotulo": { "type": "keyword" },
+      "objetos_conhecimento": {
+        "type": "keyword",
+        "fields": { "texto": { "type": "text", "analyzer": "ptbr_indice", "search_analyzer": "ptbr_busca" } }
+      },
+      "competencias": {
+        "type": "keyword",
+        "fields": { "texto": { "type": "text", "analyzer": "ptbr_indice", "search_analyzer": "ptbr_busca" } }
+      },
+
+      "texto_base": {
+        "type": "text", "analyzer": "ptbr_indice", "search_analyzer": "ptbr_busca",
+        "term_vector": "with_positions_offsets",
+        "fields": { "exato": { "type": "text", "analyzer": "ptbr_exato" } }
+      },
+      "enunciado": {
+        "type": "text", "analyzer": "ptbr_indice", "search_analyzer": "ptbr_busca",
+        "term_vector": "with_positions_offsets",
+        "fields": { "exato": { "type": "text", "analyzer": "ptbr_exato" } }
+      },
+      "alternativas": {
+        "properties": {
+          "letra": { "type": "keyword" },
+          "texto": { "type": "text", "analyzer": "ptbr_indice", "search_analyzer": "ptbr_busca" }
+        }
+      },
+      "gabarito": { "type": "keyword" },
+      "anulada": { "type": "boolean" },
+      "padrao_resposta": { "type": "text", "analyzer": "ptbr_indice", "search_analyzer": "ptbr_busca" },
+
+      "midias": {
+        "properties": {
+          "tipo": { "type": "keyword" },
+          "formato": { "type": "keyword" },
+          "conteudo": { "type": "text", "index": false },
+          "pagina": { "type": "short" },
+          "descricao": { "type": "text", "analyzer": "ptbr_indice", "search_analyzer": "ptbr_busca" },
+          "metodo": { "type": "keyword" }
+        }
+      },
+      "tem_formula": { "type": "boolean" },
+      "tem_tabela": { "type": "boolean" },
+      "tem_imagem": { "type": "boolean" },
+
+      "hash_conteudo": { "type": "keyword" },
+      "origem": {
+        "properties": {
+          "pdf": { "type": "keyword" },
+          "url": { "type": "keyword", "index": false, "doc_values": false },
+          "sha256": { "type": "keyword" },
+          "pagina_inicial": { "type": "short" },
+          "pagina_final": { "type": "short" }
+        }
+      },
+      "gabarito_origem": {
+        "properties": {
+          "pdf": { "type": "keyword" },
+          "url": { "type": "keyword", "index": false, "doc_values": false },
+          "pagina": { "type": "short" }
+        }
+      },
+      "extrator_versao": { "type": "keyword" },
+      "extraido_em": { "type": "date" },
+
+      "indexado_em": { "type": "date" },
+      "kafka": {
+        "properties": {
+          "topico": { "type": "keyword" },
+          "particao": { "type": "short" },
+          "offset": { "type": "long" }
+        }
+      }
+    }
+  }
+}

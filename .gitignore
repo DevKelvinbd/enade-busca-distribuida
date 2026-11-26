@@ -1,0 +1,35 @@
+# segredos (RNF08)
+.env
+.env.*
+!.env.example
+*.keytab
+*.pem
+*.key
+*.p12
+secrets/
+
+# dados e mídia pesada (reproduzíveis pelo coletor)
+data/
+!data/.gitkeep
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# latex
+docs/relatorio/*.aux
+docs/relatorio/*.log
+docs/relatorio/*.out
+docs/relatorio/*.bbl
+docs/relatorio/*.blg
+docs/relatorio/*.fls
+docs/relatorio/*.fdb_latexmk
+docs/relatorio/*.synctex.gz
+
+# resultados brutos de teste de carga (os resumos ficam em bench/resultados)
+bench/saida/
+
+.DS_Store

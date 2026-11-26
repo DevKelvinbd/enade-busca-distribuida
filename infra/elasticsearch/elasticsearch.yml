@@ -1,0 +1,32 @@
+# Mesmo arquivo para os três nós; o nome vem da variável NODE_NAME.
+cluster.name: enade
+node.name: ${NODE_NAME}
+network.host: 0.0.0.0
+discovery.seed_hosts: ["es01", "es02", "es03"]
+cluster.initial_master_nodes: ["es01", "es02", "es03"]
+bootstrap.memory_lock: false
+
+# Segurança ligada; licença trial (30 dias) porque o realm Kerberos é recurso Platinum.
+xpack.security.enabled: true
+xpack.license.self_generated.type: trial
+
+# Entre nós (porta 9300) o Elasticsearch não oferece Kerberos: usa TLS mútuo
+# com certificados gerados em tempo de execução (serviço es-certs).
+xpack.security.transport.ssl.enabled: true
+xpack.security.transport.ssl.verification_mode: certificate
+xpack.security.transport.ssl.key: certs/${NODE_NAME}/${NODE_NAME}.key
+xpack.security.transport.ssl.certificate: certs/${NODE_NAME}/${NODE_NAME}.crt
+xpack.security.transport.ssl.certificate_authorities: certs/ca/ca.crt
+
+# HTTP (porta 9200): serviços autenticam por Kerberos/SPNEGO (Authorization: Negotiate).
+xpack.security.http.ssl.enabled: false
+xpack.security.authc.realms.kerberos.enade_krb:
+  order: 0
+  keytab.path: keytabs/${NODE_NAME}.keytab
+  remove_realm_name: false
+# realm nativo só para o usuário "elastic" usado na configuração inicial (es-setup)
+xpack.security.authc.realms.native.nativo:
+  order: 1
+
+# métricas internas do próprio cluster não são necessárias no laboratório
+xpack.monitoring.collection.enabled: false

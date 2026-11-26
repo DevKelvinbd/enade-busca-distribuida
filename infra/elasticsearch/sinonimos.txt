@@ -1,0 +1,45 @@
+# Dicionário de sinônimos do domínio ENADE (formato Solr). Aplicado só na busca
+# (search_analyzer), então pode ser alterado sem reindexar:
+#   edite este arquivo e rode `docker compose run --rm es-setup`.
+# As regras passam por lowercase + asciifolding, por isso acentos são opcionais.
+ética, moral, deontologia, conduta profissional, responsabilidade profissional
+sustentabilidade, desenvolvimento sustentável, meio ambiente, preservação ambiental, ecologia
+cidadania, direitos civis, participação social
+direitos humanos, dignidade humana
+diversidade, pluralidade, multiculturalismo, sociodiversidade
+inclusão, acessibilidade, inclusão social
+desigualdade, exclusão social, vulnerabilidade social
+racismo, discriminação racial, preconceito racial
+gênero, igualdade de gênero, machismo
+tecnologia, inovação tecnológica, tic, tecnologias digitais
+inteligência artificial, ia, aprendizado de máquina, machine learning
+banco de dados, bd, sgbd, base de dados
+rede de computadores, redes, internet
+segurança da informação, cibersegurança, proteção de dados
+lgpd, lei geral de proteção de dados, privacidade
+algoritmo, algoritmos, procedimento computacional
+software, programa de computador, sistema computacional
+engenharia de software, desenvolvimento de software
+saúde pública, saúde coletiva, sus, sistema único de saúde
+epidemia, pandemia, surto
+vacina, vacinação, imunização
+educação, ensino, aprendizagem, formação escolar
+professor, docente, educador
+aluno, estudante, discente
+avaliação, exame, prova
+democracia, estado democrático, regime democrático
+políticas públicas, política pública, ação governamental
+violência, criminalidade, agressão
+trabalho, emprego, mercado de trabalho, ocupação
+empreendedorismo, inovação, startup
+globalização, mundialização
+urbanização, cidade, mobilidade urbana
+clima, mudanças climáticas, aquecimento global, efeito estufa
+energia renovável, energia limpa, fontes renováveis
+resíduos sólidos, lixo, reciclagem
+economia, mercado, finanças
+gestão, administração, gerenciamento
+custo, despesa, gasto
+lucro, resultado, rentabilidade
+estatística, probabilidade, análise de dados
+gráfico, diagrama, figura

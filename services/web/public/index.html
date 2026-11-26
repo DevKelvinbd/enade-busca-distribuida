@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ENADE Busca</title>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<!-- ============ login ============ -->
+<main id="tela-login" class="login" hidden>
+  <form id="form-login" class="login-caixa" autocomplete="on">
+    <div class="marca grande"><span class="marca-sinal">E</span> ENADE Busca</div>
+    <p class="login-sub">Acervo histórico de provas do ENADE, pesquisável por texto, curso, ano e competência.</p>
+    <label>Usuário
+      <input id="login-usuario" name="username" autocomplete="username" required placeholder="nome.sobrenome">
+    </label>
+    <label>Senha
+      <input id="login-senha" name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <button class="botao primario" type="submit">Entrar</button>
+    <p id="login-erro" class="erro" role="alert" hidden></p>
+    <p class="login-dica">Autenticação pelo servidor LDAP. Usuários de demonstração:
+      <code>ana.souza</code> (professor) e <code>joao.silva</code> (estudante); as senhas estão no arquivo <code>.env</code>.</p>
+  </form>
+</main>
+
+<!-- ============ aplicação ============ -->
+<div id="tela-app" hidden>
+  <header class="topo">
+    <div class="marca"><span class="marca-sinal">E</span> ENADE Busca</div>
+    <nav class="abas" role="tablist">
+      <button class="aba ativa" data-aba="buscar">Buscar</button>
+      <button class="aba" data-aba="lista">Minha lista <span id="lista-contador" class="contador">0</span></button>
+      <button class="aba" data-aba="paineis">Painéis</button>
+      <button class="aba" data-aba="saude">Saúde</button>
+    </nav>
+    <div class="usuario">
+      <span id="usuario-nome"></span>
+      <span id="usuario-perfil" class="selo"></span>
+      <a class="link-topo" href="http://localhost:8000/docs" target="_blank" rel="noopener">API</a>
+      <button id="botao-sair" class="botao fantasma">Sair</button>
+    </div>
+  </header>
+
+  <div id="aviso" class="aviso" role="alert" hidden></div>
+
+  <!-- ---- buscar ---- -->
+  <section id="aba-buscar" class="pagina">
+    <form id="form-busca" class="busca">
+      <input id="busca-q" type="search" placeholder="Busque por tema, conceito ou trecho — ex.: ética, sustentabilidade, banco de dados" autofocus>
+      <button class="botao primario" type="submit">Buscar</button>
+    </form>
+    <div class="busca-opcoes">
+      <label class="chave"><input id="busca-agrupar" type="checkbox"> Agrupar questões equivalentes entre cursos</label>
+      <label>Ordenar
+        <select id="busca-ordenar">
+          <option value="relevancia">Relevância</option>
+          <option value="ano_desc">Mais recentes</option>
+          <option value="ano_asc">Mais antigas</option>
+        </select>
+      </label>
+      <button id="limpar-filtros" type="button" class="botao fantasma pequeno">Limpar filtros</button>
+    </div>
+
+    <div class="grade">
+      <aside class="filtros" id="filtros"></aside>
+      <div class="resultados">
+        <div id="resumo" class="resumo"></div>
+        <div id="lista-resultados"></div>
+        <div id="paginacao" class="paginacao"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---- lista ---- -->
+  <section id="aba-lista" class="pagina" hidden>
+    <div class="cabecalho-pagina">
+      <div>
+        <h2>Minha lista de questões</h2>
+        <p class="sub">Guardada no Redis enquanto a sessão durar. Professores podem exportá-la para montar simulados.</p>
+      </div>
+      <div class="acoes">
+        <label class="chave"><input id="exp-gabarito" type="checkbox" checked> com gabarito</label>
+        <button id="exp-pdf" class="botao primario">Exportar PDF</button>
+        <button id="exp-json" class="botao">Exportar JSON</button>
+        <button id="lista-esvaziar" class="botao fantasma">Esvaziar</button>
+      </div>
+    </div>
+    <div id="lista-itens"></div>
+  </section>
+
+  <!-- ---- painéis ---- -->
+  <section id="aba-paineis" class="pagina" hidden>
+    <div class="cabecalho-pagina">
+      <div>
+        <h2>Painéis analíticos</h2>
+        <p class="sub">Agregações calculadas pelo Elasticsearch. Acesso restrito ao perfil Professor.</p>
+      </div>
+      <div class="acoes">
+        <label>Curso <select id="painel-curso"><option value="">Todos</option></select></label>
+      </div>
+    </div>
+    <div id="paineis-conteudo">
+      <div class="cartao">
+        <h3>Competências ao longo das edições</h3>
+        <p class="sub">Número de questões por competência em cada ano (as 8 mais frequentes no recorte).</p>
+        <div class="grafico"><canvas id="graf-competencias"></canvas></div>
+      </div>
+      <div class="cartao">
+        <h3>Distribuição de questões por curso</h3>
+        <p class="sub">Objetivas e discursivas indexadas (os 25 cursos com mais questões no recorte).</p>
+        <div class="grafico alto"><canvas id="graf-cursos"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---- saúde ---- -->
+  <section id="aba-saude" class="pagina" hidden>
+    <div class="cabecalho-pagina">
+      <div>
+        <h2>Saúde da plataforma</h2>
+        <p class="sub">Verificações ao vivo de cada dependência. A API fala com o Elasticsearch autenticada por Kerberos.</p>
+      </div>
+      <div class="acoes"><button id="saude-atualizar" class="botao">Atualizar</button></div>
+    </div>
+    <div id="saude-componentes" class="saude-grade"></div>
+    <div id="saude-cache"></div>
+  </section>
+</div>
+
+<!-- ============ detalhe da questão ============ -->
+<dialog id="modal" class="modal">
+  <div class="modal-topo">
+    <div id="modal-titulo" class="modal-titulo"></div>
+    <button id="modal-fechar" class="botao fantasma" aria-label="Fechar">Fechar</button>
+  </div>
+  <div id="modal-corpo" class="modal-corpo"></div>
+</dialog>
+
+<script src="vendor/purify.min.js"></script>
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/katex/katex.min.js"></script>
+<script src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="vendor/mermaid.min.js"></script>
+<script src="vendor/chart.umd.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

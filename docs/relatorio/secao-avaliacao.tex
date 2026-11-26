@@ -15,7 +15,7 @@ mensagens/s e os dois consumidores indexaram a \vazaoIndexacao{} documentos/s, c
 O \textit{lag} chegou a \lagMaximo{} mensagens e voltou a zero: o produtor é mais rápido que a indexação, e o
 Kafka absorve a diferença, que é o papel do \textit{buffer} nesta arquitetura. \discIngestao
 
-\begin{figure}[ht]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=\textwidth]{figuras/ingestao}
 \caption{Ingestão do acervo completo com o índice vazio: documentos pesquisáveis (acima) e \textit{lag} do grupo
@@ -30,7 +30,7 @@ chance de desligamento limpo, nesta ordem: (1) um consumidor; (2) o \textit{brok
 \cod{es03}; (4) o consumidor restante, deixando o tópico sem leitor; (5) religamos tudo. A
 Figura~\ref{fig:resiliencia} mostra o experimento. \discResiliencia
 
-\begin{figure}[ht]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=\textwidth]{figuras/resiliencia}
 \caption{Falha induzida. As linhas verticais marcam: 1~\cod{SIGKILL} no consumidor~1; 2~no \textit{broker}
@@ -56,7 +56,7 @@ Figura~\ref{fig:latencia} trazem os resultados.
 
 \input{tab-latencia}
 
-\begin{figure}[ht]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=\textwidth]{figuras/latencia}
 \caption{Latência da busca por nível de concorrência, sem e com cache (escala logarítmica). As linhas pontilhadas
@@ -115,7 +115,7 @@ responsável por cada frente; todos participaram dos experimentos e da revisão 
 declarado na Seção~\ref{sec:coleta} apoiou a escrita de código e a conferência das amostras, sob revisão dos
 integrantes.
 
-\begin{table}[ht]
+\begin{table}[!htb]
 \centering
 \caption{Divisão de tarefas.}
 \label{tab:divisao}

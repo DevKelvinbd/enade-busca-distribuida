@@ -33,7 +33,7 @@ from . import midia as md
 from .areas import area_do_curso
 from .gabarito import Gabarito, ler_gabarito, ler_padrao_resposta
 from .segmentador import QuestaoBruta, montar, segmentar
-from .texto import Linha, Pagina, _ocr_idioma, ler_documento
+from .texto import Linha, Pagina, _ocr_idioma, ler_documento, sem_acento
 
 VERSAO_EXTRATOR = "1.0.0"
 MAX_MIDIAS = 8
@@ -160,6 +160,63 @@ def mapa_de_numeracao(gab: Gabarito, brutas: list[QuestaoBruta]) -> dict[int, in
     return {}
 
 
+_RE_SECAO_CE = re.compile(r"COMPONENTE\s+ESPEC\w*\s*/\s*([A-Z ]{4,})")
+
+
+def cadernos_compartilhados(provas: list[dict]) -> dict[tuple[int, str], str]:
+    """(ano, curso_slug) -> habilitação, para cursos que dividem o MESMO PDF de prova.
+
+    Em 2009 as seis habilitações de Comunicação Social têm um caderno único: Formação
+    Geral e parte comum valem para todas, e as questões específicas repetem a numeração
+    em um bloco por habilitação. A habilitação é o que sobra do nome do curso depois do
+    prefixo comum ("Comunicação Social - Jornalismo" -> "Jornalismo").
+    """
+    grupos: dict[tuple[int, str], list[dict]] = {}
+    for p in provas:
+        if p.get("sha256"):
+            grupos.setdefault((p["ano"], p["sha256"]), []).append(p)
+    saida: dict[tuple[int, str], str] = {}
+    for (ano, _), grupo in grupos.items():
+        nomes = sorted({p["curso"] for p in grupo})
+        if len(nomes) < 2:
+            continue
+        comum = os.path.commonprefix(nomes)
+        for p in grupo:
+            saida[(ano, p["curso_slug"])] = p["curso"][len(comum):].strip(" -–—/")
+    return saida
+
+
+def bloco_da_habilitacao(brutas: list[QuestaoBruta], paginas: list[Pagina], habilitacao: str) -> list[QuestaoBruta]:
+    """Num caderno compartilhado, fica só o bloco de questões específicas desta habilitação.
+
+    O bloco é reconhecido pelo cabeçalho de seção ("COMPONENTE ESPECÍFICO/JORNALISMO") da
+    página em que ele começa. Sem cabeçalho correspondente, nada é descartado.
+    """
+    repetidos = {q.numero for q in brutas if q.duplicada}
+    alvo = re.sub(r"[^A-Z]", "", sem_acento(habilitacao).upper())
+    if not repetidos or not alvo:
+        return brutas
+    secao: dict[int, str] = {}
+    for p in paginas:
+        for l in p.linhas:
+            m = _RE_SECAO_CE.search(sem_acento(l.texto).upper())
+            if m:
+                secao[p.numero] = re.sub(r"[^A-Z]", "", m.group(1))
+                break
+    for bloco in sorted({q.duplicada for q in brutas}):
+        do_bloco = [q for q in brutas if q.duplicada == bloco and q.numero in repetidos]
+        if not do_bloco:
+            continue
+        inicio = min(q.paginas[0] for q in do_bloco)
+        nome = next((secao[n] for n in range(inicio, 0, -1) if n in secao), "")
+        if nome and (alvo in nome or nome in alvo):
+            fica = [q for q in brutas if q.numero not in repetidos or q.duplicada == bloco]
+            for q in fica:
+                q.duplicada = 0
+            return fica
+    return brutas
+
+
 def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
     """Extrai as questões de uma prova. Devolve (questões em dict JSON, estatísticas)."""
     t0 = time.time()
@@ -201,6 +258,11 @@ def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
             if len(alternativa) >= len(brutas) + 5:
                 brutas = alternativa
         est["paginas_ocr"] = sum(1 for p in paginas if p.ocr)
+        habilitacao = ctx.get("cadernos", {}).get((ano, slug))
+        if habilitacao:  # PDF dividido por várias habilitações: descarta os blocos das outras
+            antes = len(brutas)
+            brutas = bloco_da_habilitacao(brutas, paginas, habilitacao)
+            est["de_outras_habilitacoes"] = antes - len(brutas)
 
         # ---- gabarito e padrão de resposta
         gab: Gabarito | None = None
@@ -511,7 +573,7 @@ def preparar_contexto(
         arq_cache.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
     ctx = {
         "dados": str(raiz), "gabaritos": gabaritos, "padroes": padroes, "mapas": mapas, "diretrizes": indice,
-        "recortar": recortar,
+        "recortar": recortar, "cadernos": cadernos_compartilhados(provas),
         "llm": llm.ativo(),
         "llm_classificar": llm.ativo() and os.environ.get("LLM_CLASSIFICAR") == "1",
         "llm_restantes": int(os.environ.get("LLM_MAX_FIGURAS", "40")),  # teto por prova

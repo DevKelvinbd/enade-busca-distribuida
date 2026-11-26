@@ -126,10 +126,10 @@ def extracao() -> None:
     tot = (rf"\textbf{{Total}} & {soma['provas']}/{soma['provas_pdf']} & {milhar(total)} & {milhar(soma['objetiva'])} & "
            rf"{milhar(soma['discursiva'])} & {soma['anuladas']} & {milhar(soma['midia'])}")
     (REL / "tab-acervo.tex").write_text(
-        "\\begin{table}[ht]\n\\centering\n"
+        "\\begin{table}[!htb]\n\\centering\n"
         "\\caption{Volume do acervo extraído por edição. Provas: com questões extraídas/coletadas. Mídia: questões "
-        "com tabela, fórmula ou figura.}\n\\label{tab:acervo}\n\\footnotesize\\setlength{\\tabcolsep}{3.2pt}\n"
-        "\\begin{tabular}{@{}lrrrrrr@{\\hspace{14pt}}lrrrrrr@{}}\n\\toprule\n"
+        "com tabela, fórmula ou figura.}\n\\label{tab:acervo}\n\\footnotesize\\setlength{\\tabcolsep}{2.4pt}\n"
+        "\\begin{tabular}{@{}lrrrrrr@{\\hspace{9pt}}lrrrrrr@{}}\n\\toprule\n"
         f"{cab} & {cab} \\\\\n\\midrule\n" + "\n".join(linhas) + "\n\\midrule\n"
         f" & & & & & & & {tot} \\\\\n\\bottomrule\n\\end{{tabular}}\n\\end{{table}}\n")
 
@@ -154,7 +154,7 @@ def validacao() -> None:
     saida.append(r"\textbf{Todos os campos corretos} & " + " & ".join(
         rf"{tudo(t)}/{len(t)} ({100 * tudo(t) / len(t):.0f}\,\%)" for t in tabelas) + r" \\")
     (REL / "tab-qualidade.tex").write_text(
-        "\\begin{table}[ht]\n\\centering\n"
+        "\\begin{table}[!htb]\n\\centering\n"
         "\\caption{Qualidade da extração em amostras conferidas (acertos/questões aplicáveis).}\n"
         "\\label{tab:qualidade}\n\\small\n\\begin{tabular}{@{}lccc@{}}\n\\toprule\n"
         "Campo & A, antes das correções & A, depois & B (independente) \\\\\n\\midrule\n"
@@ -170,7 +170,7 @@ def validacao() -> None:
 
 
 TAB_LAT_INI = (
-    "\\begin{table}[ht]\n\\centering\n"
+    "\\begin{table}[!htb]\n\\centering\n"
     "\\caption{Latência da busca (ms) e vazão (requisições/s) por nível de concorrência. Acerto: taxa de acerto "
     "do cache no nível.}\n\\label{tab:latencia}\n\\small\n\\begin{tabular}{@{}r rrrr rrrr r@{}}\n\\toprule\n"
     " & \\multicolumn{4}{c}{Sem cache} & \\multicolumn{4}{c}{Com cache} & \\\\\n"

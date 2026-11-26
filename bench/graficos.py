@@ -59,7 +59,7 @@ def latencia() -> None:
     series = {"sem_cache": ("Sem cache (Elasticsearch)", AZUL, "o", "-"),
               "com_cache": ("Com cache (Redis)", LARANJA, "s", "--")}
     metas = {"p95_ms": {"sem_cache": 500, "com_cache": 50}}
-    fig, eixos = plt.subplots(1, 3, figsize=(LARGURA, 2.55), sharey=True)
+    fig, eixos = plt.subplots(1, 3, figsize=(LARGURA, 2.3), sharey=True)
     for ax, (campo, titulo) in zip(eixos, [("p50_ms", "p50 (mediana)"), ("p95_ms", "p95"), ("p99_ms", "p99")]):
         for modo, (rotulo, cor, marca, traco) in series.items():
             pts = sorted(((int(r["vus"]), float(r[campo])) for r in linhas if r["modo"] == modo))
@@ -89,7 +89,7 @@ def ingestao() -> None:
     _, t, docs, lag, _ = _serie_tempo("ingestao.csv")
     ini = next(x for x, d in zip(t, docs) if d > 0) - 1
     t = [x - ini for x in t]
-    fig, (a, b) = plt.subplots(2, 1, figsize=(LARGURA, 3.3), sharex=True, height_ratios=[1.25, 1])
+    fig, (a, b) = plt.subplots(2, 1, figsize=(LARGURA, 2.5), sharex=True, height_ratios=[1.25, 1])
     a.plot(t, [max(d, 0) for d in docs], color=AZUL)
     a.set_ylabel("Documentos no índice (nº)")
     a.yaxis.set_major_formatter(milhar)
@@ -107,7 +107,7 @@ def resiliencia() -> None:
     esperado = json.loads((RES / "resiliencia.json").read_text())["esperado"]
     t0 = eventos[0][0]
     t = [e - t0 for e in ep]
-    fig, (a, b, c) = plt.subplots(3, 1, figsize=(LARGURA, 4.4), sharex=True, height_ratios=[1.4, 1, 0.7])
+    fig, (a, b, c) = plt.subplots(3, 1, figsize=(LARGURA, 3.5), sharex=True, height_ratios=[1.4, 1, 0.7])
     a.plot(t, [d if d >= 0 else float("nan") for d in docs], color=AZUL)
     a.axhline(esperado, color=TINTA2, linewidth=0.8, linestyle=":")
     a.annotate(f"esperado: {esperado:,}".replace(",", "."), xy=(0, esperado), xytext=(3, -10),

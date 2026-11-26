@@ -65,19 +65,13 @@ atravessadas por uma camada de segurança (Kerberos entre serviços e LDAP para 
 configurações e os \textit{scripts} dos experimentos estão no repositório indicado na Seção~\ref{sec:divisao}, e
 toda a plataforma sobe com \cod{docker compose up}.
 
-As contribuições são: (i) um extrator baseado em regras que segmenta as provas de \nAnos{} edições e mede a própria
-qualidade em amostra conferida; (ii) um \textit{pipeline} de ingestão com entrega pelo-menos-uma-vez e escrita
-idempotente, validado por injeção de falhas; (iii) um índice modelado para busca em português, filtros e
-agregações; e (iv) autenticação mútua por Kerberos em todos os saltos entre serviços, com perfis de acesso
-aplicados na API.
-
 \section{Arquitetura}\label{sec:arq}
 
 A Figura~\ref{fig:arq} mostra os componentes e o caminho de uma questão, do PDF ao navegador. Cada caixa é um ou
 mais contêineres do mesmo arquivo Compose (\nContainers{} serviços de longa duração e cinco tarefas de
 inicialização), e cada seta é uma conexão autenticada.
 
-\begin{figure}[ht]
+\begin{figure}[!htb]
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
@@ -110,19 +104,17 @@ tracejadas: controle; pontilhada: emissão de \textit{tickets} Kerberos a todos 
 \end{figure}
 
 \textbf{Decisões de topologia.} A Tabela~\ref{tab:topo} resume as escolhas. O critério comum foi usar o menor
-arranjo que ainda tolera a perda de um nó em cada camada com estado, dentro dos 8~GB de memória do Docker no
-computador de laboratório. Três \textit{brokers} Kafka em modo KRaft acumulam os papéis de \textit{broker} e
-controlador: três é o mínimo para o quórum Raft sobreviver a uma falha e dispensa o ZooKeeper. Com fator de
-replicação 3 e \cod{min.insync.replicas=2}, uma escrita com \cod{acks=all} só é confirmada quando está em dois
-discos, e o tópico continua aceitando escrita com um \textit{broker} fora. O tópico de questões tem seis
-partições: o acervo é pequeno, então o número não vem do volume, e sim do paralelismo desejado (até seis
-consumidores no grupo, três vezes os dois em uso) e de ser múltiplo do número de \textit{brokers}, o que
-distribui as lideranças por igual. No Elasticsearch, três nós elegíveis a mestre evitam \textit{split-brain};
-três \textit{shards} primários colocam um por nó e uma réplica garante que cada \textit{shard} exista em dois
-nós. Um único \textit{shard} bastaria para os \tamIndice{} do índice; optamos por três para exercitar a busca
-distribuída e discutimos o custo dessa escolha na Seção~\ref{sec:gargalos}.
+arranjo que ainda tolera a perda de um nó em cada camada com estado, dentro dos 8~GB de memória do Docker. Três
+\textit{brokers} em modo KRaft \cite{kafka} são o mínimo para o quórum Raft sobreviver a uma falha, sem
+ZooKeeper. Com fator de replicação 3 e \cod{min.insync.replicas=2}, uma escrita com \cod{acks=all} só é
+confirmada quando está em dois discos, e o tópico continua aceitando escrita com um \textit{broker} fora. As seis
+partições não vêm do volume, que é pequeno, e sim do paralelismo desejado (até seis consumidores no grupo) e de
+ser múltiplo do número de \textit{brokers}, o que distribui as lideranças por igual. No Elasticsearch
+\cite{elastic}, três nós elegíveis a mestre evitam \textit{split-brain}, e três \textit{shards} com uma réplica
+colocam cada \textit{shard} em dois nós. Um único \textit{shard} bastaria para os \tamIndice{} do índice;
+optamos por três para exercitar a busca distribuída e discutimos o custo na Seção~\ref{sec:gargalos}.
 
-\begin{table}[ht]
+\begin{table}[!htb]
 \centering
 \caption{Topologia adotada e o que cada escolha garante.}
 \label{tab:topo}
@@ -161,7 +153,7 @@ pelo-menos-uma-vez: uma queda entre os passos 3 e 4 faz o lote ser relido.
 \textbf{Idempotência (RF10).} A releitura não duplica porque o \cod{\_id} do documento é o identificador
 determinístico da questão (\cod{ano-curso-rótulo}, por exemplo \cod{2021-sistemas-de-informacao-bacharelado-q09}). Reindexar o
 mesmo \cod{\_id} substitui o documento. O mesmo vale para reprocessar um PDF ou republicar um arquivo: o efeito
-final é o de exatamente-uma-vez sem depender de transações do Kafka.
+final é o de exatamente-uma-vez sem depender de transações do Kafka \cite{kleppmann}.
 
 \textbf{Tratamento de erros (RF11).} Mensagem que não é JSON, que viola o contrato ou que o índice rejeita em
 definitivo (o \textit{mapping} é \cod{dynamic: strict}) vai para o tópico \cod{enade.questoes.dlq} dentro de um
@@ -223,7 +215,7 @@ criar item na lista, 204 ao remover, 401 sem sessão, 403 com sessão sem permis
 422 para parâmetro inválido, 429 após cinco tentativas de \textit{login} malsucedidas e 503 quando uma
 dependência está fora.
 
-\begin{table}[ht]
+\begin{table}[!htb]
 \centering
 \caption{Principais rotas da API e perfil exigido.}
 \label{tab:rotas}
@@ -274,7 +266,7 @@ em uso. O ganho medido está na Seção~\ref{sec:latencia}.
 
 \section{Segurança}\label{sec:seg}
 
-\textbf{Kerberos (RF22).} Um KDC MIT Kerberos mantém o \textit{realm} \cod{ENADE.LOCAL} com dez
+\textbf{Kerberos (RF22).} Um KDC MIT Kerberos \cite{kerberos} mantém o \textit{realm} \cod{ENADE.LOCAL} com dez
 \textit{principals}: \cod{kafka/kafka\{1,2,3\}}, \cod{HTTP/es0\{1,2,3\}} e quatro de serviço cliente
 (\cod{svc-produtor}, \cod{svc-consumidor}, \cod{svc-api}, \cod{svc-admin}). As chaves são aleatórias e
 exportadas em \textit{keytabs} para um volume; cada contêiner monta apenas a subpasta com o seu. No Kafka, os

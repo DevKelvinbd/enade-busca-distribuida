@@ -479,3 +479,41 @@ def test_curadoria_mermaid_e_idempotente_e_respeita_o_contrato():
         assert curadoria.aplicar(q) == len(midias)
         assert curadoria.aplicar(q) == 0  # segunda aplicação não duplica
         assert len(q["midias"]) == len(midias)
+
+
+def test_caderno_compartilhado_fica_so_com_o_bloco_da_habilitacao():
+    from types import SimpleNamespace
+
+    from enade.extracao.pipeline import bloco_da_habilitacao, cadernos_compartilhados
+    from enade.extracao.segmentador import QuestaoBruta
+    from enade.extracao.texto import Linha
+
+    provas = [
+        {"ano": 2009, "sha256": "abc", "curso": "Comunicação Social - Jornalismo", "curso_slug": "cs-jornalismo"},
+        {"ano": 2009, "sha256": "abc", "curso": "Comunicação Social - Relações Públicas", "curso_slug": "cs-rp"},
+        {"ano": 2009, "sha256": "zzz", "curso": "Direito", "curso_slug": "direito"},
+    ]
+    cad = cadernos_compartilhados(provas)
+    assert cad == {(2009, "cs-jornalismo"): "Jornalismo", (2009, "cs-rp"): "Relações Públicas"}
+
+    def linha(pagina, texto):
+        return Linha(pagina, 50, 50, 300, 62, texto, 10.0)
+
+    def q(numero, pagina, duplicada=0):
+        return QuestaoBruta("objetiva", numero, titulo=linha(pagina, f"QUESTÃO {numero}"), duplicada=duplicada)
+
+    def caderno():  # 1-2 comuns; 3-4 repetidas em dois blocos (Jornalismo na pág. 3, Relações Públicas na 4)
+        return [q(1, 1), q(2, 2), q(3, 3), q(4, 3), q(3, 4, 1), q(4, 4, 1)]
+
+    paginas = [
+        SimpleNamespace(numero=1, linhas=[linha(1, "FORMAÇÃO GERAL")]),
+        SimpleNamespace(numero=2, linhas=[linha(2, "COMPONENTE ESPECÍFICO/COMUM")]),
+        SimpleNamespace(numero=3, linhas=[linha(3, "COMPONENTE ESPECÍFICO/JORNALISMO")]),
+        SimpleNamespace(numero=4, linhas=[linha(4, "COMPONENTE ESPECÍFICO/ RELAÇÕES PÚBLICAS")]),
+    ]
+    jor = bloco_da_habilitacao(caderno(), paginas, "Jornalismo")
+    assert [(x.numero, x.paginas[0], x.rotulo) for x in jor] == [(1, 1, "Q01"), (2, 2, "Q02"), (3, 3, "Q03"), (4, 3, "Q04")]
+    rp = bloco_da_habilitacao(caderno(), paginas, "Relações Públicas")
+    assert [(x.numero, x.paginas[0], x.rotulo) for x in rp] == [(1, 1, "Q01"), (2, 2, "Q02"), (3, 4, "Q03"), (4, 4, "Q04")]
+    # habilitação sem cabeçalho correspondente: nada é descartado
+    assert len(bloco_da_habilitacao(caderno(), paginas, "Cinema")) == 6

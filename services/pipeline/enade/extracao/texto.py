@@ -97,8 +97,22 @@ def _familia(nome: str) -> str:
     return nome.split("+")[-1]
 
 
+def _decodificar_glifos(d: dict, ruins: dict | None) -> None:
+    """Troca, no próprio rawdict, os caracteres sem Unicode pelo que o glifo representa."""
+    if not ruins:
+        return
+    for bloco in d["blocks"]:
+        for linha in bloco.get("lines", []):
+            for span in linha["spans"]:
+                fonte = _familia(span["font"])
+                for c in span["chars"]:
+                    gid = ruins.get(chave_origem(c["origin"]))
+                    if gid is not None:
+                        c["c"] = decodificar_gid(gid, fonte)
+
+
 def _texto_span(span: dict, ruins: dict | None, fonte: str) -> str:
-    """Texto do span, corrigindo ligaduras e glifos sem ToUnicode.
+    """Texto do span sem o espaço sintético das ligaduras.
 
     Numa ligadura ("ti", "fi") o segundo caractere tem largura zero e o MuPDF
     acrescenta um espaço cuja origem fica *antes* dele. Espaço real nunca
@@ -110,12 +124,8 @@ def _texto_span(span: dict, ruins: dict | None, fonte: str) -> str:
         ch = c["c"]
         if ch == " " and ant is not None and c["bbox"][0] < ant["bbox"][0] - 0.3:
             continue
-        if ruins is not None:
-            gid = ruins.get(chave_origem(c["origin"]))
-            if gid is not None:
-                ch = decodificar_gid(gid, fonte)
-                if not ch:
-                    continue
+        if not ch:
+            continue
         partes.append(ch)
         ant = c
     return "".join(partes)
@@ -189,21 +199,30 @@ def _chars_uteis(linha: dict):
         if span["size"] < 5.0 or any(b in fl for b in _FONTES_BARRAS):
             continue
         for c in span["chars"]:
-            yield c
+            yield c, span["size"]
+
+
+def _trechos(linha: dict) -> list[tuple[float, float]]:
+    """(x0, x1) de cada trecho contínuo de texto da linha.
+
+    Um vão maior que ~meio corpo da fonte separa trechos: é mais do que o
+    espaço entre palavras de um texto justificado e menos do que a calha entre
+    colunas ou a tabulação depois da letra de uma alternativa.
+    """
+    saida: list[list[float]] = []
+    for c, tam in _chars_uteis(linha):
+        if not c["c"].strip():
+            continue
+        x0, x1 = c["bbox"][0], max(c["bbox"][2], c["bbox"][0])
+        if not saida or x0 - saida[-1][1] >= 0.55 * tam:
+            saida.append([x0, x1])
+        else:
+            saida[-1][1] = max(saida[-1][1], x1)
+    return [(a, b) for a, b in saida]
 
 
 def _inicios(linha: dict) -> list[float]:
-    """x onde começa a linha e cada palavra precedida de um vão (>= 3 pt)."""
-    saida: list[float] = []
-    x1_ant = None
-    for c in _chars_uteis(linha):
-        if not c["c"].strip():
-            continue
-        x0, x1 = c["bbox"][0], c["bbox"][2]
-        if x1_ant is None or x0 - x1_ant >= 3.0:
-            saida.append(x0)
-        x1_ant = max(x1, x0)
-    return saida
+    return [a for a, _b in _trechos(linha)]
 
 
 def detectar_calha(linhas: list[dict], largura: float) -> float | None:
@@ -211,45 +230,72 @@ def detectar_calha(linhas: list[dict], largura: float) -> float | None:
 
     Não assume calha no centro: há provas com colunas assimétricas e outras em
     que o MuPDF entrega as duas colunas numa mesma linha. A coluna direita se
-    revela porque muitas linhas têm uma palavra começando exatamente no mesmo
-    x, na faixa central da página, logo depois de um vão.
+    revela porque muitas linhas têm um trecho começando no mesmo x, na faixa
+    central da página, e o texto da coluna esquerda termina antes desse x.
     """
     if len(linhas) < 12:
         return None
+    dados = []  # por linha: (y, corpo da fonte, [(x0, x1) de cada caractere visível])
     hist: Counter = Counter()
-    extremos = []  # (x0, x1) de cada trecho contínuo
+    inicios_y: list[tuple[float, float]] = []
     for ln in linhas:
+        cs = [(c["bbox"][0], max(c["bbox"][2], c["bbox"][0]), tam) for c, tam in _chars_uteis(ln) if c["c"].strip()]
+        if not cs:
+            continue
+        y = (ln["bbox"][1] + ln["bbox"][3]) / 2
+        dados.append((y, cs[0][2], [(a, b) for a, b, _t in cs]))
         ini = _inicios(ln)
-        for x in {round(v) for v in ini}:
+        inicios_y += [(a, y) for a in ini]
+        for x in {round(a) for a in ini}:
             hist[x] += 1
-    # as linhas da coluna direita começam quase todas no mesmo x (janela de 6 pt:
-    # texto corrido na margem, letras das alternativas um pouco recuadas)
     cand = []
-    for x in range(int(0.30 * largura), int(0.72 * largura)):
-        if not hist[x]:
+    for x in range(int(0.28 * largura), int(0.72 * largura)):
+        if hist[x] < 2:
             continue
         n = sum(hist[x + k] for k in range(0, 7))
-        if n >= max(6, 0.12 * len(linhas)) and hist[x] >= 3:
-            cand.append((n, -x))
+        if n >= max(5, 0.08 * len(linhas)):
+            cand.append((x, n))
     if not cand:
         return None
-    # a margem da coluna é o candidato mais à esquerda com apoio comparável ao
-    # do melhor (recuos de parágrafo e de código formam picos mais à direita)
-    melhor = max(n for n, _ in cand)
-    g = min(-x for n, x in cand if n >= 0.4 * melhor)
-    # texto à esquerda da calha deve existir e terminar antes dela
-    n_esq = 0
-    for ln in linhas:
-        xs = [c["bbox"] for c in _chars_uteis(ln) if c["c"].strip()]
-        if not xs:
+    melhor = max(n for _x, n in cand)
+    for g, n in cand:  # da esquerda para a direita: recuos formam picos depois da margem
+        if n < 0.2 * melhor:
             continue
-        x0 = min(b[0] for b in xs)
-        fim_esq = max((b[2] for b in xs if b[0] < g - 1.5), default=None)
-        if fim_esq is not None and x0 < g - 0.25 * largura and fim_esq <= g + 1 and fim_esq - x0 > 0.2 * largura:
-            n_esq += 1
-    if n_esq < 5:
-        return None
-    return float(g)
+        ys = sorted(y for a, y in inicios_y if g - 0.5 <= a <= g + 6.5)
+        if not ys:
+            continue
+        # zona de colunas = grupos de linhas vizinhas (uma palavra solta que começa
+        # nesse x em outro ponto da página não conta)
+        grupos = [[ys[0]]]
+        for y in ys[1:]:
+            if y - grupos[-1][-1] > 90:
+                grupos.append([y])
+            else:
+                grupos[-1].append(y)
+        grupos = [gr for gr in grupos if len(gr) >= 3]
+        n = sum(len(gr) for gr in grupos)
+        if n < 5:
+            continue
+        faixas = [(min(gr) - 2, max(gr) + 2) for gr in grupos]
+        cruzam = esquerda = direita = 0
+        for y, tam, cs in dados:
+            if not any(t <= y <= f for t, f in faixas):
+                continue
+            esq = [(a, b) for a, b in cs if b <= g + 1]
+            dire = [(a, b) for a, b in cs if a >= g - 0.5]
+            # linha de texto de verdade começando na margem da coluna direita
+            if dire and min(a for a, _b in dire) <= g + 6.5 and max(b for _a, b in dire) - g > 0.18 * largura:
+                direita += 1
+            atravessa = any(a < g - 0.5 and b > g + 1 for a, b in cs)
+            if esq and dire and min(a for a, _b in dire) - max(b for _a, b in esq) < 0.45 * tam:
+                atravessa = True
+            if atravessa:
+                cruzam += 1
+            elif esq and max(b for _a, b in esq) - min(a for a, _b in esq) > 0.18 * largura:
+                esquerda += 1
+        if esquerda >= 4 and direita >= max(2, 0.15 * n) and cruzam <= 0.2 * n:
+            return float(g)
+    return None
 
 
 def _cortar_na_calha(linha: dict, calha: float | None) -> list[dict]:
@@ -277,6 +323,7 @@ def _segs_da_pagina(page: pymupdf.Page, numero: int) -> tuple[list[Seg], float |
     segs: list[Seg] = []
     ruins = origens_embaralhadas(page.parent, page)
     d = page.get_text("rawdict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP)
+    _decodificar_glifos(d, ruins)
     linhas = [
         ln for bloco in d["blocks"] if bloco.get("type") == 0 for ln in bloco["lines"]
         if abs(ln["dir"][0] - 1.0) <= 0.05

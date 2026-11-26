@@ -204,38 +204,46 @@ def extrair_objetos_da_portaria(texto: str) -> list[str]:
     return list(dict.fromkeys(itens))[:60]
 
 
+def objetos_do_arquivo(caminho: Path) -> dict[str, list[str]]:
+    """{slug da área: [objetos de conhecimento]} de um arquivo de diretrizes.
+
+    Um mesmo PDF pode trazer várias portarias (2014: uma por área, no mesmo arquivo).
+    """
+    try:
+        texto = _texto_do_arquivo(caminho)
+    except Exception:  # noqa: BLE001
+        return {}
+    saida: dict[str, list[str]] = {}
+    cortes = [m.start() for m in _RE_PORTARIA.finditer(texto)] or [0]
+    if cortes[0] > 200:
+        cortes = [0] + cortes
+    for a, b in zip(cortes, cortes[1:] + [len(texto)]):
+        trecho = texto[a:b]
+        if len(trecho) < 600:
+            continue
+        objetos = extrair_objetos_da_portaria(trecho)
+        if len(objetos) < 3:
+            continue
+        m = _RE_AREA.search(re.sub(r"\s+", " ", trecho[:3000]))
+        if not m:
+            continue
+        atual = saida.setdefault(slugificar(m.group(1)), [])
+        atual += [o for o in objetos if o not in atual]
+    return saida
+
+
 class IndiceDiretrizes:
     """Objetos de conhecimento por (ano, área), lidos das portarias coletadas."""
 
     def __init__(self) -> None:
         self.por_ano: dict[int, dict[str, list[str]]] = {}
 
-    def adicionar_arquivo(self, ano: int, caminho: Path) -> int:
-        try:
-            texto = _texto_do_arquivo(caminho)
-        except Exception:  # noqa: BLE001
-            return 0
-        n = 0
-        cortes = [m.start() for m in _RE_PORTARIA.finditer(texto)] or [0]
-        if cortes[0] > 200:
-            cortes = [0] + cortes
-        for a, b in zip(cortes, cortes[1:] + [len(texto)]):
-            trecho = texto[a:b]
-            if len(trecho) < 600:
-                continue
-            objetos = extrair_objetos_da_portaria(trecho)
-            if len(objetos) < 3:
-                continue
-            m = _RE_AREA.search(re.sub(r"\s+", " ", trecho[:3000]))
-            if not m:
-                continue
-            chave = slugificar(m.group(1))
+    def adicionar(self, ano: int, por_area: dict[str, list[str]]) -> None:
+        for chave, objetos in por_area.items():
             atual = self.por_ano.setdefault(ano, {}).setdefault(chave, [])
             for o in objetos:
                 if o not in atual:
                     atual.append(o)
-            n += 1
-        return n
 
     def objetos_do_curso(self, ano: int, curso: str) -> list[str]:
         areas = self.por_ano.get(ano) or {}

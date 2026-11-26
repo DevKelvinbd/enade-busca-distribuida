@@ -110,9 +110,12 @@ def identificar_titulo(texto: str) -> tuple[str, int | None] | None:
 # --------------------------------------------------------------------------- #
 def segmentar(paginas: list[Pagina], tabelas_md: dict | None = None) -> list[QuestaoBruta]:
     # "FORMAÇÃO GERAL" como cabeçalho corrente (2025): o componente é dado pela página
+    def na_margem(l: Linha, p: Pagina) -> bool:
+        return l.y1 < 0.12 * p.altura or l.y0 > 0.88 * p.altura
+
     paginas_fg = set()
     for p in paginas:
-        if any(RE_FG.match(_norm(l.texto)) for l in p.linhas if l.y1 < 0.2 * p.altura):
+        if any(RE_FG.match(_norm(l.texto)) for l in p.linhas if na_margem(l, p)):
             paginas_fg.add(p.numero)
     fg_por_pagina = len(paginas_fg) >= 3
 
@@ -143,6 +146,8 @@ def segmentar(paginas: list[Pagina], tabelas_md: dict | None = None) -> list[Que
             if tem_questionario and RE_QUESTIONARIO.match(n):
                 fim = True
                 break
+            if fg_por_pagina and na_margem(l, p) and (RE_FG.match(n) or RE_CE.match(n)):
+                continue  # cabeçalho corrente, não início de seção
             if RE_FG.match(n):
                 componente = "FG"
                 marcador_visto = True
@@ -275,15 +280,20 @@ def _alternativas_em_linha(linhas: list[Linha]) -> tuple[int, list[tuple[str, st
 
     Devolve (índice da 1ª linha das alternativas, [(letra, texto)]).
     """
-    for n in range(1, min(5, len(linhas)) + 1):
+    for n in range(1, min(8, len(linhas)) + 1):
         ini = len(linhas) - n
         cauda = " ".join(l.texto.strip() for l in linhas[ini:])
         m = _RE_INLINE_PAR.search(cauda)
         if m and m.start() <= 2:
             grupos = [g for g in m.groups() if g]
         else:
-            m = _RE_INLINE_NUA.match(cauda) if linhas[ini].marcador_forte else None
+            m = _RE_INLINE_NUA.match(cauda)
             grupos = [g for g in m.groups() if g] if m else []
+            primeira = linhas[ini]
+            forte = primeira.marcador_forte or re.fullmatch(r"A", primeira.texto.strip()) is not None
+            # sem marcador forte só vale para respostas curtas ("A 0111 B 1011 ...")
+            if grupos and not forte and not all(len(g) <= 25 for g in grupos):
+                grupos = []
         if len(grupos) >= 4 and all(len(g) <= 160 for g in grupos):
             return ini, [("ABCDE"[k], g.strip()) for k, g in enumerate(grupos)]
     # "(A)" no meio da última linha: enunciado e alternativas na mesma linha

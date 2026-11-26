@@ -17,9 +17,13 @@ from pathlib import Path
 
 import pymupdf
 
-from .texto import Linha, Pagina
+from .texto import _RE_NUNCA_CABECALHO as RE_TITULO
+from .texto import Linha, Pagina, sem_acento
 
 MAX_FIGURAS_POR_PAGINA = 12
+
+if hasattr(pymupdf, "no_recommend_layout"):
+    pymupdf.no_recommend_layout()  # silencia a sugestão impressa pelo find_tables
 
 
 @dataclass
@@ -174,7 +178,7 @@ def marcar_rotulos_de_figura(pagina: Pagina, figuras: list[Figura]) -> None:
     """Rótulos curtos dentro de um diagrama (nós de grafo, eixos) saem do texto corrido."""
     for l in pagina.linhas:
         t = l.texto.strip()
-        if len(t) > 18 or re.fullmatch(r"\(?[A-E]\)?\.?", t) or l.marcador_forte:
+        if len(t) > 18 or re.fullmatch(r"\(?[A-E]\)?\.?", t) or l.marcador_forte or RE_TITULO.match(sem_acento(t)):
             continue  # texto corrido ou letra de alternativa: fica no fluxo
         cx, cy = (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2
         for f in figuras:

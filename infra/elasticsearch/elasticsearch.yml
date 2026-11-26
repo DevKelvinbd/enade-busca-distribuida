@@ -30,3 +30,6 @@ xpack.security.authc.realms.native.nativo:
 
 # métricas internas do próprio cluster não são necessárias no laboratório
 xpack.monitoring.collection.enabled: false
+
+# aprendizado de máquina não é usado: desligado para poupar CPU e memória dos nós
+xpack.ml.enabled: false

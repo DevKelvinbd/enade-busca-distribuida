@@ -1,0 +1,78 @@
+% Implementação das regras de formatação de artigos da SBC (Sociedade Brasileira de Computação):
+% A4; margens 3,5 cm (superior), 2,5 cm (inferior) e 3,0 cm (laterais); Times 12 pt; título 16 pt
+% em negrito; seções 13 pt em negrito; resumo em itálico com recuo de 0,8 cm; legendas em
+% Helvetica 10 pt negrito; sem cabeçalho, rodapé ou numeração de página.
+% Pode ser trocado pelo arquivo oficial sbc-template.sty distribuído pela SBC (mesmo nome).
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{sbc-template}[2026/11/25 Formato de artigos SBC]
+
+\RequirePackage{times}
+\RequirePackage[T1]{fontenc}
+\RequirePackage{caption}
+
+% ---- página
+\setlength{\paperwidth}{21cm}
+\setlength{\paperheight}{29.7cm}
+\setlength{\textwidth}{15cm}
+\setlength{\textheight}{23.7cm}
+\setlength{\oddsidemargin}{0.46cm}   % 3,0 cm - 1 pol
+\setlength{\evensidemargin}{0.46cm}
+\setlength{\topmargin}{0.96cm}       % 3,5 cm - 1 pol
+\setlength{\headheight}{0pt}
+\setlength{\headsep}{0pt}
+\setlength{\footskip}{0pt}
+\pagestyle{empty}
+
+% ---- parágrafos: 6 pt antes de cada um, recuo de 1,27 cm
+\setlength{\parskip}{6pt}
+\setlength{\parindent}{1.27cm}
+
+% ---- título, autores e endereços
+\renewcommand{\maketitle}{%
+  \thispagestyle{empty}%
+  \begin{center}%
+    {\fontsize{16}{19}\selectfont\bfseries \@title\par}%
+    \vspace{12pt}%
+    {\fontsize{12}{14}\selectfont\bfseries \@author\par}%
+    \vspace{12pt}%
+    {\fontsize{12}{14}\selectfont \@sbcaddress\par}%
+  \end{center}%
+  \vspace{6pt}%
+}
+\newcommand{\address}[1]{\gdef\@sbcaddress{#1}}
+\gdef\@sbcaddress{}
+\newcommand{\email}[1]{\\[6pt]{\fontsize{10}{12}\selectfont\ttfamily #1}}
+\newcommand{\nextinstitute}{\\[6pt]}
+\newcommand{\inst}[1]{\textsuperscript{#1}}
+
+% ---- resumo e abstract
+\newenvironment{resumo}{%
+  \par\vspace{6pt}\list{}{\leftmargin=0.8cm \rightmargin=0.8cm \topsep=0pt \parsep=0pt}%
+  \item\relax\itshape\textbf{Resumo.}\ }{\endlist\vspace{6pt}}
+\renewenvironment{abstract}{%
+  \par\vspace{6pt}\list{}{\leftmargin=0.8cm \rightmargin=0.8cm \topsep=0pt \parsep=0pt}%
+  \item\relax\itshape\textbf{Abstract.}\ }{\endlist\vspace{6pt}}
+
+% ---- seções
+\renewcommand{\section}{\@startsection{section}{1}{\z@}{12pt}{1pt}%
+  {\fontsize{13}{15}\selectfont\bfseries}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{\z@}{12pt}{1pt}%
+  {\fontsize{12}{14}\selectfont\bfseries}}
+\renewcommand{\subsubsection}{\@startsection{subsubsection}{3}{\z@}{12pt}{1pt}%
+  {\fontsize{12}{14}\selectfont\bfseries}}
+\renewcommand{\thesection}{\arabic{section}.}
+\renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}.}
+\renewcommand{\thesubsubsection}{\arabic{section}.\arabic{subsection}.\arabic{subsubsection}.}
+% o primeiro parágrafo após um título de seção não é recuado (comportamento padrão do LaTeX)
+
+% ---- legendas: Helvetica 10 pt negrito, centralizadas se curtas, recuo de 0,8 cm
+\captionsetup{font={sf,small,bf}, labelsep=period, margin=0.8cm, justification=centerlast,
+  singlelinecheck=true, aboveskip=6pt, belowskip=6pt}
+
+% ---- referências
+\renewcommand{\@biblabel}[1]{}
+\renewenvironment{thebibliography}[1]{%
+  \section*{\refname}%
+  \list{}{\leftmargin=0.8cm \itemindent=-0.8cm \itemsep=6pt \parsep=0pt \topsep=0pt}%
+  \sloppy\clubpenalty4000\widowpenalty4000}{\endlist}
+\endinput

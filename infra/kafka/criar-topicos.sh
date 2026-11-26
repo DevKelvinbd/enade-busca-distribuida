@@ -39,7 +39,7 @@ $K/kafka-topics.sh $CMD --create --if-not-exists --topic "$DLQ" \
 $K/kafka-acls.sh $CMD --add --allow-principal User:svc-produtor --producer --topic "$TOPICO" >/dev/null
 $K/kafka-acls.sh $CMD --add --allow-principal User:svc-consumidor --consumer --topic "$TOPICO" --group "$GRUPO" >/dev/null
 $K/kafka-acls.sh $CMD --add --allow-principal User:svc-consumidor --producer --topic "$DLQ" >/dev/null
-$K/kafka-acls.sh $CMD --add --allow-principal User:svc-consumidor --operation Describe --topic "$DLQ" >/dev/null
+$K/kafka-acls.sh $CMD --add --allow-principal User:svc-consumidor --operation Describe --operation Read --topic "$DLQ" >/dev/null
 # leitura da DLQ para inspeção/reprocessamento pelo administrador já é coberta por super.users
 
 echo "[kafka-init] tópicos:"

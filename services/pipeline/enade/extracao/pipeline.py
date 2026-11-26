@@ -27,6 +27,7 @@ from pydantic import ValidationError
 
 from ..schema import Alternativa, Midia, Origem, OrigemGabarito, Questao, hash_conteudo
 from . import classificador as cl
+from . import llm
 from . import midia as md
 from .areas import area_do_curso
 from .gabarito import Gabarito, ler_gabarito, ler_padrao_resposta
@@ -262,6 +263,20 @@ def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
                                         descricao=f"figura ({f.origem}) no {parte}" if not parte.startswith("alt")
                                         else f"figura ({f.origem}) na {parte}", metodo="pymupdf"))
                     n_img += 1
+                # gancho opcional: figura -> Mermaid/LaTeX/Markdown por LLM multimodal
+                if ctx.get("llm") and ctx["recortar"]:
+                    for m in [m for m in midias if m.tipo == "imagem"]:
+                        if ctx["llm_restantes"] <= 0:
+                            break
+                        ctx["llm_restantes"] -= 1
+                        conv = llm.converter_figura(raiz / "media" / m.conteudo, raiz)
+                        if not conv:
+                            continue
+                        m.descricao = (conv.get("descricao") or m.descricao or "")[:400] or None
+                        if conv["formato"] != "nenhum":
+                            midias.append(Midia(tipo=conv["tipo"], formato=conv["formato"], conteudo=conv["conteudo"],
+                                                pagina=m.pagina, descricao=f"convertido de {m.conteudo}",
+                                                metodo=conv["metodo"]))
                 midias = midias[:MAX_MIDIAS]
 
                 enunciado = q.enunciado.strip()
@@ -292,6 +307,15 @@ def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
                         objetos = cl.objetos_por_similaridade(tudo, objetos_diretriz)
                         if not objetos and area_do_curso(curso) == "Computação e TI":
                             objetos = cl.objetos_computacao(tudo)
+
+                if ctx.get("llm_classificar") and not info_mapa:
+                    candidatos = objetos_diretriz or (
+                        list(cl.tx.TEMAS_FG) if componente == "FG" else list(cl.tx.OBJETOS_COMPUTACAO)
+                    )
+                    escolha = llm.classificar_questao(tudo[:6000], candidatos, list(cl.tx.COMPETENCIAS), raiz)
+                    if escolha:
+                        objetos = escolha["objetos_conhecimento"] or objetos
+                        comps = escolha["competencias"] or comps
 
                 pr = None
                 if q.tipo == "discursiva":
@@ -363,7 +387,9 @@ def _ler_manifesto(raiz: Path) -> list[dict]:
     return [json.loads(l) for l in caminho.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-def preparar_contexto(raiz: Path, recortar: bool = True, carimbo: str | None = None) -> tuple[list[dict], dict]:
+def preparar_contexto(
+    raiz: Path, recortar: bool = True, carimbo: str | None = None, anos: list[int] | None = None
+) -> tuple[list[dict], dict]:
     manifesto = _ler_manifesto(raiz)
 
     def existe(d: dict) -> bool:
@@ -380,22 +406,42 @@ def preparar_contexto(raiz: Path, recortar: bool = True, carimbo: str | None = N
         for d in sorted(manifesto, key=lambda d: d.get("variante", ""), reverse=True)
         if d["tipo_doc"] == "padrao_resposta" and existe(d)
     }
+    # mapas de prova e portarias são caros de ler: o resultado fica em cache por arquivo
+    arq_cache = raiz / "processed" / "_cache_diretrizes.json"
+    cache: dict = {}
+    if arq_cache.exists():
+        try:
+            cache = json.loads(arq_cache.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            cache = {}
     mapas: dict = {}
     indice = cl.IndiceDiretrizes()
+    mudou = False
     for d in manifesto:
-        if d["tipo_doc"] != "diretriz" or not existe(d):
+        if d["tipo_doc"] != "diretriz" or not existe(d) or (anos and d["ano"] not in anos):
             continue
         caminho = raiz / "raw" / str(d["ano"]) / d["arquivo"]
-        if d.get("variante") == "mapa_prova":
+        chave = f"{d['arquivo']}:{caminho.stat().st_size}:{VERSAO_EXTRATOR}"
+        eh_mapa = d.get("variante") == "mapa_prova"
+        if chave not in cache:
             try:
-                mapas[(d["ano"], d["curso_slug"])] = cl.ler_mapa_prova(caminho)
+                cache[chave] = cl.ler_mapa_prova(caminho) if eh_mapa else cl.objetos_do_arquivo(caminho)
             except Exception:  # noqa: BLE001
-                pass
+                cache[chave] = {}
+            mudou = True
+        if eh_mapa:
+            mapas[(d["ano"], d["curso_slug"])] = {int(k): v for k, v in cache[chave].items()}
         else:
-            indice.adicionar_arquivo(d["ano"], caminho)
+            indice.adicionar(d["ano"], cache[chave])
+    if mudou:
+        arq_cache.parent.mkdir(parents=True, exist_ok=True)
+        arq_cache.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
     ctx = {
         "dados": str(raiz), "gabaritos": gabaritos, "padroes": padroes, "mapas": mapas, "diretrizes": indice,
         "recortar": recortar,
+        "llm": llm.ativo(),
+        "llm_classificar": llm.ativo() and os.environ.get("LLM_CLASSIFICAR") == "1",
+        "llm_restantes": int(os.environ.get("LLM_MAX_FIGURAS", "200")),
         "carimbo": carimbo or datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     return provas, ctx
@@ -406,7 +452,7 @@ def extrair_lote(
     recortar: bool = True, carimbo: str | None = None,
 ) -> dict:
     t0 = time.time()
-    provas, ctx = preparar_contexto(raiz, recortar, carimbo)
+    provas, ctx = preparar_contexto(raiz, recortar, carimbo, anos)
     if anos:
         provas = [p for p in provas if p["ano"] in anos]
     if cursos:
@@ -438,6 +484,7 @@ def extrair_lote(
     achadas = sum(e["objetivas_do_gabarito_encontradas"] or 0 for e in estat if e.get("esperadas_objetivas"))
     relatorio = {
         "gerado_em": ctx["carimbo"], "extrator_versao": VERSAO_EXTRATOR, "workers": workers,
+        "llm": {"ativo": ctx["llm"], "modelo": llm.modelo() if ctx["llm"] else None},
         "pdfs": len(estat), "questoes": total, "segundos": seg,
         "questoes_por_segundo": round(total / seg, 1) if seg else None,
         "segundos_cpu": round(sum(e.get("segundos", 0) for e in estat), 1),

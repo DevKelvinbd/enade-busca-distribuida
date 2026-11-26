@@ -373,11 +373,14 @@ def _segs_da_pagina(page: pymupdf.Page, numero: int) -> tuple[list[Seg], float |
             if s is not None:
                 segs.append(s)
     ocr = _corrigir_sem_unicode(page, segs) if any("\ufffd" in s.texto for s in segs) else False
-    if sum(len(s.texto) for s in segs) < 80 and page.get_images() and (
+    sem_camada_de_texto = page.get_images() or len(page.read_contents()) > 200_000
+    if sum(len(s.texto) for s in segs) < 80 and sem_camada_de_texto and (
         _ocr_idioma() == "por" or os.environ.get("ENADE_OCR") == "forcar"
     ):
-        # página escaneada (sem camada de texto). Só com o modelo de português: com o
-        # de inglês os acentos se perdem e quase nenhum título de questão é reconhecido.
+        # Página sem camada de texto: escaneada (imagem) ou com o texto convertido em curvas
+        # (provas de 2009: nenhuma imagem, mas centenas de KB de desenho vetorial por página).
+        # Só com o modelo de português: com o de inglês os acentos se perdem e quase nenhum
+        # título de questão é reconhecido.
         por_ocr = _segs_por_ocr(page, numero)
         if sum(len(s.texto) for s in por_ocr) > 200:
             segs, ocr = por_ocr, True
@@ -432,7 +435,7 @@ def _ocr_palavras(page: pymupdf.Page, dpi: int = 200) -> list[tuple[float, float
 
 def _segs_por_ocr(page: pymupdf.Page, numero: int) -> list[Seg]:
     """Página escaneada (sem camada de texto): as linhas vêm inteiras do OCR."""
-    palavras = _ocr_palavras(page)
+    palavras = _ocr_palavras(page, dpi=300)
     if not palavras:
         return []
     palavras.sort(key=lambda w: ((w[1] + w[3]) / 2, w[0]))

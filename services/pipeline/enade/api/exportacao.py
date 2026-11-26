@@ -62,8 +62,10 @@ def _midias(q: dict, media_dir: Path, est: dict) -> list:
     blocos = []
     for m in q.get("midias", []):
         if m["formato"] == "imagem":
-            arq = (media_dir / m["conteudo"]).resolve()
-            if media_dir.resolve() in arq.parents and arq.is_file():
+            raizes = [media_dir] if isinstance(media_dir, Path) else list(media_dir)
+            arq = next((c for r in raizes for c in [(r / m["conteudo"]).resolve()]
+                        if r.resolve() in c.parents and c.is_file()), None)
+            if arq is not None:
                 try:
                     img = Image(str(arq))
                     larg, alt = img.imageWidth, img.imageHeight

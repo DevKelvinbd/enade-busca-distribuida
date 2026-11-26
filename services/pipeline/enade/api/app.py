@@ -437,7 +437,7 @@ def exportar(
         corpo = {"titulo": titulo, "gerado_em": quando.isoformat(timespec="seconds"),
                  "gerado_por": sessao.usuario.uid, "total": len(questoes), "questoes": questoes}
         return JSONResponse(corpo, headers={"Content-Disposition": f'attachment; filename="{nome}.json"'})
-    pdf = exportacao.gerar_pdf(titulo, questoes, com_gabarito, Path(CFG.dados_dir) / "media",
+    pdf = exportacao.gerar_pdf(titulo, questoes, com_gabarito, RAIZES_MIDIA,
                                sessao.usuario.nome)
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{nome}.pdf"'})
@@ -496,14 +496,18 @@ def distribuicao_cursos(response: Response, f: dict = Depends(_parametros_filtro
 
 
 # ================================================================== mídia
+RAIZES_MIDIA = [Path(CFG.dados_dir) / "media", Path("/amostra/media")]
+
+
 @app.get("/media/{caminho:path}", tags=["questões"], summary="Recorte de figura extraída do PDF",
          responses={**RESP_AUTH, 404: {"description": "Arquivo não encontrado"}})
 def midia(caminho: str, sessao: Sessao = Depends(sessao_atual)):
-    raiz = (Path(CFG.dados_dir) / "media").resolve()
-    alvo = (raiz / caminho).resolve()
-    if raiz not in alvo.parents or not alvo.is_file() or alvo.suffix.lower() not in (".png", ".jpg", ".jpeg"):
-        raise HTTPException(404, "Arquivo não encontrado")
-    return FileResponse(alvo, headers={"Cache-Control": "private, max-age=86400"})
+    for raiz in RAIZES_MIDIA:  # acervo extraído primeiro; depois a amostra versionada
+        raiz = raiz.resolve()
+        alvo = (raiz / caminho).resolve()
+        if raiz in alvo.parents and alvo.is_file() and alvo.suffix.lower() in (".png", ".jpg", ".jpeg"):
+            return FileResponse(alvo, headers={"Cache-Control": "private, max-age=86400"})
+    raise HTTPException(404, "Arquivo não encontrado")
 
 
 # ================================================================== operação (RNF06)

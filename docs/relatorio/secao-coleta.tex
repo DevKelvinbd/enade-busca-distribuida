@@ -1,0 +1,88 @@
+\section{Coleta e Engenharia de Dados}\label{sec:coleta}
+
+\textbf{Coleta (RF01).} O coletor percorre a página de provas e gabaritos do INEP, que tem uma aba por edição, e a
+página de legislação, de onde vêm as portarias de diretrizes. O resultado é um manifesto com uma linha por
+documento (edição, curso, tipo, URL, tamanho e SHA-256), que sustenta a rastreabilidade exigida pelo RF06. O
+\textit{download} é retomável: arquivo já presente é pulado. Foram catalogados \nLinks{} \textit{links}, que
+correspondem a \nPdfs{} PDFs e \nHtml{} páginas do Diário Oficial (\tamAcervo{} no total): \nLinksProva{}
+\textit{links} de prova, \nGabaritos{} gabaritos, \nPadroes{} padrões de resposta e \nDiretrizes{} diretrizes.
+Dos \textit{links} de prova, \nProvas{} são provas distintas (edição e curso). Os demais são versões ampliadas e
+para ledor e cadernos alternativos da mesma prova, que descartamos para não indexar a mesma questão várias vezes.
+
+\textbf{Extração por regras, sem LLM no caminho dos dados.} A decisão central desta camada foi extrair com regras
+sobre a geometria do PDF (biblioteca PyMuPDF) em vez de enviar as páginas a um modelo de linguagem. Três razões:
+(i) o extrator é determinístico, então reprocessar um PDF gera os mesmos identificadores e o mesmo conteúdo, o
+que a idempotência da ingestão pressupõe; (ii) cada campo aponta para a página de onde saiu, sem risco de texto
+inventado; (iii) o custo por documento é zero, o que permitiu reprocessar o acervo inteiro a cada correção. O
+preço é a cobertura de diagramas, discutida adiante. As etapas são:
+
+\begin{enumerate}\itemsep0pt
+\item \textit{Leitura}: as linhas são reordenadas pela posição na página, porque a ordem gravada no PDF raramente
+é a de leitura em provas de duas colunas. Três defeitos recorrentes do acervo são corrigidos: espaços falsos após
+ligaduras (``verifi~que''); fontes sem tabela Unicode nas edições de 2013 a 2016, em que o texto sai como índices
+de glifo, recuperadas com uma tabela aprendida nos PDFs do próprio acervo que usam a mesma fonte; e páginas
+publicadas só como imagem, lidas por OCR (Tesseract, português).
+\item \textit{Segmentação} (RF02, RF03): o início de cada questão é reconhecido em seis formatos de título e as
+alternativas em cinco formatos de marcador. Cada questão vira um documento com texto-base, enunciado e
+alternativas, classificado como objetiva ou discursiva e como Formação Geral (FG) ou Componente Específico (CE).
+\item \textit{Gabarito}: os PDFs de gabarito mudam de desenho a cada edição, mas obedecem a uma regra comum, a de
+que uma sequência de $k$ números é respondida pelas $k$ respostas seguintes. Questões anuladas recebem
+\cod{anulada=true} e permanecem no índice. Discursivas recebem o padrão de resposta.
+\item \textit{Conteúdo não textual} (RF04): tabelas com grade viram Markdown; linhas com fonte matemática ganham
+versão em \LaTeX{} por regras; figuras e diagramas são recortados em PNG, com a página de origem.
+\item \textit{Metadados} (RF05): a área vem do curso. Objetos de conhecimento vêm, em ordem de confiança, do mapa
+de prova oficial (publicado só em 2025), das portarias de diretrizes (similaridade lexical com limiar) e de uma
+taxonomia própria por palavras-chave, que também atribui as competências. Sem evidência, a lista fica vazia.
+\item \textit{Contrato}: cada questão é validada no mesmo modelo Pydantic usado pelo consumidor e gravada em JSONL.
+\end{enumerate}
+
+\textbf{Volume.} A Tabela~\ref{tab:acervo} mostra o resultado por edição: \nQuestoes{} questões de \nProvasComQuestoes{}
+provas e \nCursos{} cursos, em \nAnos{} edições (o coletor não encontrou provas de 2020 nem de 2024 no portal). São \nObjetivas{}
+objetivas e \nDiscursivas{} discursivas; \nAnuladas{} estão sinalizadas como anuladas. Como a Formação Geral se
+repete entre os cursos de uma edição, o acervo tem \nHashes{} conteúdos distintos, e é por esse \textit{hash} que
+a busca agrupa questões equivalentes (Seção~\ref{sec:busca}). A extração completa levou \extracaoSeg{}~s com oito
+processos (\extracaoQps{} questões/s).
+
+\input{tab-acervo}
+
+\textbf{Qualidade medida (RNF03).} Usamos dois indicadores. O primeiro é automático e cobre o acervo todo: das
+\nGabEsperadas{} questões objetivas listadas nos gabaritos oficiais, o extrator encontrou \nGabEncontradas{}
+(\cobGabarito). O segundo é a conferência de amostras estratificadas por edição, em que o recorte da página
+original é comparado com o JSON, campo a campo (Tabela~\ref{tab:qualidade}). A amostra~A, de 60 questões, foi
+conferida, serviu para corrigir o extrator e foi conferida de novo; por isso o seu resultado final (85\,\% das
+questões com todos os campos corretos) é otimista. A amostra~B, de 30 questões sorteadas depois da última
+correção, é a estimativa que adotamos: \acertoB{} das questões com todos os campos corretos, com intervalo de
+confiança de 95\,\% de \acertoBic{}. Os campos estruturais são confiáveis: tipo, componente e gabarito
+acertaram em todas as 90 questões. Os erros se concentram no texto próximo de conteúdo não textual: alternativas
+que são linhas de tabela ou fórmulas, expoentes e símbolos perdidos, rótulos de gráfico misturados ao texto-base
+e figuras vetoriais recortadas sem legenda. A consequência para a busca é limitada, porque o texto corrido é
+recuperado corretamente, mas uma em cada quatro questões exibe algum defeito ao ser renderizada.
+
+\begin{table}[ht]
+\centering
+\caption{Qualidade da extração em amostras conferidas (acertos/questões aplicáveis).}
+\label{tab:qualidade}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Campo & A, antes das correções & A, depois & B (independente) \\
+\midrule
+\input{tab-qualidade}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Limitações.} (i) Diagramas não são convertidos para Mermaid: ficam como recorte de imagem com página de
+origem, e o cliente renderiza Mermaid apenas quando o campo existe. O repositório traz um gancho opcional que
+envia o recorte a um modelo multimodal, mas ele não foi executado nos experimentos. (ii) \nSemAlt{} objetivas
+(\pctSemAlt) ficaram sem alternativas textuais, em geral porque as alternativas são figuras. (iii) \nPdfsSemQuestoes{}
+provas não renderam questões (Tabela~\ref{tab:acervo}, edição de 2009). (iv) As competências anteriores a 2025
+vêm de regras lexicais e não foram validadas contra uma classificação oficial, que não existe.
+
+\textbf{Uso de IA generativa.} Nenhum modelo generativo participa do \textit{pipeline} de dados. Usamos o
+assistente Claude (Anthropic), pelo Claude Code, em duas frentes: no desenvolvimento do código e na conferência das
+amostras da Tabela~\ref{tab:qualidade}, em que o modelo comparou a imagem do recorte com o JSON. O método de
+validação desse uso foi manter os recortes, os critérios e uma observação por questão no repositório
+(\cod{docs/validacao}), para que a conferência possa ser refeita por uma pessoa. A taxa de erro que reportamos é a
+do extrator (\erroB{} das questões da amostra~B com algum campo errado); não medimos a taxa de erro do próprio
+conferente. O custo de API foi zero, pois o assistente foi usado por assinatura.

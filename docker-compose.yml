@@ -339,6 +339,7 @@ services:
     volumes:
       - *krb5-conf
       - ./data/media:/dados/media:ro
+      - ./amostra:/amostra:ro
       - { type: volume, source: keytabs, target: /keytabs, read_only: true, volume: { subpath: svc-api } }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]

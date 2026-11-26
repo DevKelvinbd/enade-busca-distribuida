@@ -1,0 +1,31 @@
+n,id,enunciado_ok,alternativas_ok,gabarito_ok,tipo_componente_ok,midia_ok,divisao_base_enunciado_ok,ruido,observacao
+1,2004-farmacia-q18,1,0,1,1,0,1,0,"alternativas são as linhas de uma tabela e cada alternativa A–E recebeu a tabela inteira repetida (texto idêntico nas cinco); tabela em Markdown com as células certas, mas sem a coluna das letras (A)–(E) e com palavras quebradas (""Glutaral- deído"", ""esterilizan- te"")"
+2,2005-computacao-q54,1,0,1,1,1,1,0,"expoentes das alternativas deslocados: O(n²) virou ""O (n ) 2"", O(n² × log n) virou ""O (n × log n) 2"", O(2ⁿ) virou ""O (2 ) n"", O(n³) virou ""O (n ) 3""; fórmula recursiva recortada em duas imagens (lado esquerdo e condições), legível, sem os ""se"""
+3,2006-musica-q30,0,0,1,1,1,0,1,"a questão inteira (texto, comando e as alternativas A–E verdadeiras) ficou no texto-base; o enunciado e as alternativas extraídos são as instruções do bloco das questões 31 a 35, da página seguinte; a letra do gabarito (D) confere com a releitura"
+4,2007-biomedicina-q16,1,1,1,1,1,1,0,"questão de parágrafo único, toda no enunciado e texto-base vazio (aceito)"
+5,2008-computacao-q12,0,1,1,1,0,1,1,"grafo de fluxo de controle (figura ao lado do texto, essencial para responder) não foi capturado: midias vazio; números dos nós 1–7 intercalados no meio das frases do texto-base; palavra ""ciclomática"" saiu letra a letra (""c i c l o m á t i c a"")"
+6,2008-tecnologia-em-analise-e-desenvolvimento-de-sistemas-q36,1,1,1,1,1,1,0,
+7,2009-administracao-q22,1,1,1,1,1,1,0,
+8,2010-medicina-veterinaria-q31,1,1,1,1,1,1,0,parágrafo único que desemboca nos itens I–IV; tudo no enunciado e texto-base vazio (aceito)
+9,2011-ciencias-biologicas-q34,1,1,1,1,1,1,0,parágrafo único que desemboca nos itens I–IV; tudo no enunciado e texto-base vazio (aceito)
+10,2011-tecnologia-em-construcao-de-edificios-q13,1,1,1,1,1,1,0,parágrafo único que desemboca nos itens I–IV; tudo no enunciado (aceito); comando final colado na linha do item IV
+11,2012-tecnologia-em-gestao-financeira-q35,1,1,1,1,1,1,0,a releitura independente veio vazia para este PDF de gabarito; gabarito E conferido visualmente na página renderizada do PDF de gabarito (item 35 = E)
+12,2013-fisioterapia-q14,1,1,1,1,1,1,0,
+13,2014-artes-visuais-q32,1,1,1,1,1,1,0,
+14,2014-computacao-bacharelado-q12,0,1,1,1,1,1,0,"símbolo ≠ perdido no pseudocódigo (""Se a[i]  0.0 então""), o que muda o sentido do algoritmo 1; subscritos do polinômio achatados (""anxⁿ + an−1xⁿ−¹ + ... + a1x+ a0""); ""PORQUE"" colado ao item I"
+15,2015-tecnologia-em-logistica-q12,1,1,1,1,1,1,0,
+16,2015-tecnologia-em-marketing-q04,1,1,1,1,1,1,0,
+17,2016-biomedicina-q27,1,1,1,1,1,1,0,foto da lesão recortada como imagem
+18,2017-ciencias-biologicas-bacharelado-q21,1,1,1,1,1,1,0,
+19,2017-engenharia-de-computacao-q03,1,1,1,1,1,1,1,"tabela capturada como imagem completa (não Markdown); restos da tabela soltos no texto-base (""Potência Tempo de uso"", ""Carregador de celular"", ""Lâmpada fluorescente Lâmpada incandescente Modem..."")"
+20,2018-ciencias-economicas-d2,1,NA,NA,1,1,1,0,"URL da fonte do Texto 1 perdeu o hífen na quebra de linha (""museu-nacionalpermanecesse"")"
+21,2018-tecnologia-em-gestao-publica-q24,1,1,1,1,1,1,0,
+22,2019-engenharia-civil-q09,0,1,1,1,1,1,1,"palavras de fim de linha sumiram do texto-base: ""moldados [no] recebimento"", ""é importante [o] conhecimento"", ""os resultados [de] resistência"", ""a partir [da] seguinte fórmula""; resto da fórmula solto no fim (""DP i 1""); tabela e fórmula capturadas como imagens"
+23,2019-zootecnia-q34,1,1,1,1,1,1,0,"expoente achatado em ""mg/P0,75"" (na prova é P elevado a 0,75)"
+24,2021-filosofia-licenciatura-q13,1,1,1,1,1,1,0,
+25,2021-tecnologia-em-redes-de-computadores-q29,1,1,1,1,1,1,0,
+26,2022-ciencias-economicas-q02,0,1,1,1,0,1,1,"recorte do gráfico de linhas veio só com a área de plotagem: sem a legenda de cores (Heterossexual/Homossexual/Bissexual), sem o eixo Y e com o eixo X cortado, e o item III depende disso; título do gráfico com palavra corrompida (""Vímas"" em vez de ""Vítimas""); rótulos do mapa, legenda e eixos soltos no texto-base; mapa recortado corretamente"
+27,2022-tecnologia-em-gestao-publica-q08,1,1,1,1,1,1,0,grafite recortado como imagem; crédito da foto no início do texto-base (na prova fica logo abaixo da imagem)
+28,2023-biomedicina-q20,1,1,1,1,1,1,1,"tabela de exames capturada como imagem completa (não Markdown); restos da tabela no fim do texto-base (""Exames laboratoriais Valores de referência"", ""glicemia (em jejum)"")"
+29,2023-engenharia-florestal-q11,1,1,1,1,1,0,0,parágrafo de contexto e parágrafo do comando (separados na prova) fundidos no enunciado; texto-base vazio
+30,2025-ciencias-contabeis-q01,1,1,1,1,1,1,0,"prova de 2025 tem 4 alternativas (A–D), todas presentes"

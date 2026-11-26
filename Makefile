@@ -3,7 +3,7 @@ SHELL := /bin/bash
 ANOS ?=
 PIPE := docker compose run --rm --no-deps
 
-.PHONY: ajuda env subir parar limpar estado logs coletar extrair publicar ingestao testes dlq latencia vazao resiliencia graficos numeros relatorio
+.PHONY: ajuda env subir parar limpar estado logs coletar extrair publicar ingestao testes dlq dlq-teste latencia vazao resiliencia graficos numeros relatorio
 
 ajuda: ## lista os alvos
 	@grep -E '^[a-z_-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -43,6 +43,9 @@ testes: ## testes unitários do extrator e do contrato de dados
 
 dlq: ## lê as mensagens do tópico de erro (DLQ)
 	docker compose run --rm --no-deps -e KRB5_CLIENT_KTNAME=/keytabs/svc-consumidor.keytab consumidor python -m enade.ferramentas.ver_dlq
+
+dlq-teste: ## publica 3 mensagens inválidas de propósito (bench/invalidas.jsonl) para demonstrar a DLQ
+	$(PIPE) -v ./bench:/bench:ro produtor python -m enade.produtor --arquivo /bench/invalidas.jsonl
 
 latencia: ## RNF01: teste de carga da busca com k6 (sem e com cache)
 	./bench/rodar_latencia.sh

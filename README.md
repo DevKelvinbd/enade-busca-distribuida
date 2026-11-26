@@ -94,6 +94,7 @@ amostra/                    questões de exemplo publicadas na primeira subida
 make estado        # saúde de cada contêiner
 make logs          # logs JSON do consumidor e da API
 make dlq           # mensagens rejeitadas e o motivo
+make dlq-teste     # publica 3 mensagens inválidas de propósito, para ver a DLQ funcionando
 make testes        # testes unitários
 ```
 

@@ -31,9 +31,11 @@ ações e ensaie com cronômetro.
    - B: janela anônima em http://localhost:8080 já logada como **`ana.souza`** (Professor);
    - C: http://localhost:8000/docs (Swagger).
 4. Deixe prontos **dois terminais** com fonte grande, na raiz do repositório, e os comandos abaixo no histórico.
-5. Como Professor, na aba **Saúde**, clique em **Invalidar cache agora** logo antes de gravar (o bloco 4
+5. Rode `make dlq-teste` uma vez: publica três mensagens inválidas de propósito, para o `make dlq` do bloco 2
+   ter o que mostrar.
+6. Como Professor, na aba **Saúde**, clique em **Invalidar cache agora** logo antes de gravar (o bloco 4
    precisa começar com *MISS*).
-6. Faça um ensaio cronometrado. Se estourar, corte primeiro as frases marcadas com *(opcional)*.
+7. Faça um ensaio cronometrado. Se estourar, corte primeiro as frases marcadas com *(opcional)*.
 
 ---
 

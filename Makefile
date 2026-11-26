@@ -19,6 +19,7 @@ parar: ## para os contêineres (mantém os dados)
 
 limpar: ## remove contêineres E volumes (apaga índice, tópicos, keytabs e usuários)
 	docker compose down -v
+	rm -f data/estado/publicados.json
 
 estado: ## mostra a saúde de cada serviço
 	@docker compose ps --format 'table {{.Service}}\t{{.Status}}'

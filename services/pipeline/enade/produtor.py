@@ -128,6 +128,28 @@ def publicar(arquivos: list[Path], raiz: Path, livro: Livro | None, forcar: bool
     return cont
 
 
+def _topico_vazio() -> bool:
+    """True se o tópico de questões nunca recebeu mensagem (cluster novo ou volumes apagados).
+
+    O fim de uma partição não regride com a retenção; só é zero em tópico recém-criado.
+    """
+    from kafka import TopicPartition
+
+    from .kafka_io import criar_consumidor
+
+    consumidor = None
+    try:
+        consumidor = criar_consumidor(group_id=None)  # sem grupo: apenas consulta offsets
+        partes = [TopicPartition(CFG.topico_questoes, p)
+                  for p in (consumidor.partitions_for_topic(CFG.topico_questoes) or [])]
+        return bool(partes) and sum(consumidor.end_offsets(partes).values()) == 0
+    except Exception:  # noqa: BLE001 - na dúvida, respeita o livro
+        return False
+    finally:
+        if consumidor is not None:
+            consumidor.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Publica questões do ENADE no Kafka")
     ap.add_argument("--dados", default=CFG.dados_dir)
@@ -139,6 +161,11 @@ def main(argv: list[str] | None = None) -> int:
 
     dados = Path(args.dados)
     livro = Livro(dados / "estado" / "publicados.json")
+    if livro.dados and not args.forcar and not args.arquivo and _topico_vazio():
+        # o livro fica no disco do hospedeiro e sobrevive a um "docker compose down -v";
+        # se o tópico está vazio, ele descreve um cluster que não existe mais
+        ev(log, "tópico vazio: ignorando o registro de arquivos já publicados", arquivos=len(livro.dados))
+        livro.dados = {}
 
     if args.arquivo:
         arquivos, raiz = [Path(a) for a in args.arquivo], Path("/")

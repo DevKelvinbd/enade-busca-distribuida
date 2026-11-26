@@ -26,6 +26,7 @@ import pymupdf
 from pydantic import ValidationError
 
 from ..schema import Alternativa, Midia, Origem, OrigemGabarito, Questao, hash_conteudo
+from . import curadoria
 from . import classificador as cl
 from . import llm
 from . import midia as md
@@ -436,6 +437,7 @@ def _trabalho(args: tuple[dict, dict]) -> dict:
         tmp = destino.with_suffix(".jsonl.tmp")
         with tmp.open("w", encoding="utf-8") as f:
             for q in questoes:
+                curadoria.aplicar(q)  # diagramas convertidos para Mermaid e conferidos (dados/midias_curadas.json)
                 f.write(json.dumps(q, ensure_ascii=False, sort_keys=True) + "\n")
         tmp.replace(destino)
         # estatística por PDF ao lado do JSONL: o relatório geral é sempre refeito a

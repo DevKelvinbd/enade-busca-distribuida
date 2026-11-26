@@ -31,8 +31,8 @@ docker compose up -d --build    # primeira vez: ~5 min (constrói imagens, cria 
 | Saúde | http://localhost:8000/health (liveness) · aba **Saúde** do cliente (readiness) |
 | Métricas Prometheus | http://localhost:8000/metrics |
 
-A plataforma já sobe com uma **amostra** de questões (pasta `amostra/`) publicada pelo serviço `produtor`,
-para que a busca funcione sem baixar o acervo. Usuários de demonstração (grupos LDAP):
+A plataforma já sobe com uma **amostra** de 240 questões reais (seis provas de 2021 a 2023, com as figuras,
+na pasta `amostra/`) publicada pelo serviço `produtor`, para que a busca funcione sem baixar o acervo. Usuários de demonstração (grupos LDAP):
 
 | Usuário | Perfil | Senha |
 |---|---|---|
@@ -47,7 +47,8 @@ make extrair      # PDFs -> data/processed/<ano>/<curso>.jsonl (uma questão por
 make publicar     # publica no Kafka; os consumidores indexam no Elasticsearch
 ```
 
-Para um recorte: `make ingestao ANOS="2021 2023"`. Reexecutar qualquer etapa é seguro: o coletor pula o
+O acervo completo tem cerca de 3 GB e a extração leva de 25 minutos a algumas horas, conforme a máquina (as
+provas de 2009 publicadas sem camada de texto passam por OCR). Para um recorte: `make ingestao ANOS="2021 2023"`. Reexecutar qualquer etapa é seguro: o coletor pula o
 que já baixou, o produtor pula arquivos já publicados e o índice usa o identificador determinístico da
 questão (`<ano>-<curso>-<rótulo>`) como `_id`, então nada duplica.
 
@@ -94,13 +95,15 @@ make dlq           # mensagens rejeitadas e o motivo
 make testes        # testes unitários
 ```
 
-Experimentos do relatório (resultados em `bench/resultados/`):
+Experimentos do relatório (resultados em `bench/resultados/`). Os scripts de apoio usam um ambiente Python
+local: `python3 -m venv .venv && .venv/bin/pip install -r services/pipeline/requirements.txt matplotlib`.
 
 ```bash
 make latencia      # RNF01 – p50/p95/p99 da busca sem e com cache (k6)
 make vazao         # RNF02 – reindexa do zero medindo docs/s e lag do consumidor
 make resiliencia   # RNF04 – SIGKILL em consumidor, broker e nó do ES durante a ingestão
 make graficos      # figuras do relatório
+make numeros       # tabelas e números do relatório, lidos dos resultados (nada é digitado à mão)
 make relatorio     # compila docs/relatorio/relatorio.pdf (requer tectonic)
 ```
 
@@ -122,5 +125,7 @@ Elasticsearch usa TLS, pois o produto não oferece Kerberos nessa camada.
 
 ## Uso de IA generativa
 
-Declarado no relatório (seção de Engenharia de Dados e Divisão de Tarefas): assistente Claude (Anthropic),
-via Claude Code, usado no desenvolvimento do código e na conferência assistida da amostra de extração.
+Declarado no relatório (seções de Engenharia de Dados e Divisão de Tarefas): assistente Claude (Anthropic),
+via Claude Code, usado no desenvolvimento do código e na conferência assistida das amostras de extração
+(critérios, recortes e observações em [docs/validacao](docs/validacao/README.md)). Nenhum modelo generativo
+participa do pipeline de dados: a extração é feita por regras.

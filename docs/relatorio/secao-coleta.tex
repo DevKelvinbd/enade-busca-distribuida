@@ -3,11 +3,12 @@
 \textbf{Coleta (RF01).} O coletor percorre a página de provas e gabaritos do INEP, que tem uma aba por edição, e a
 página de legislação, de onde vêm as portarias de diretrizes. O resultado é um manifesto com uma linha por
 documento (edição, curso, tipo, URL, tamanho e SHA-256), que sustenta a rastreabilidade exigida pelo RF06. O
-\textit{download} é retomável: arquivo já presente é pulado. Foram catalogados \nLinks{} \textit{links}, que
-correspondem a \nPdfs{} PDFs e \nHtml{} páginas do Diário Oficial (\tamAcervo{} no total): \nLinksProva{}
-\textit{links} de prova, \nGabaritos{} gabaritos, \nPadroes{} padrões de resposta e \nDiretrizes{} diretrizes.
-Dos \textit{links} de prova, \nProvas{} são provas distintas (edição e curso). Os demais são versões ampliadas e
-para ledor e cadernos alternativos da mesma prova, que descartamos para não indexar a mesma questão várias vezes.
+\textit{download} é retomável: arquivo já presente é pulado. Foram catalogados \nLinks{} \textit{links}:
+\nLinksProva{} de prova, \nGabaritos{} gabaritos, \nPadroes{} padrões de resposta e \nDiretrizes{} diretrizes.
+Baixamos \nPdfs{} PDFs e \nHtml{} páginas do Diário Oficial (\tamAcervo{}). Ficaram de fora \nVariantes{} versões
+ampliadas e para ledor, que repetem o conteúdo da prova regular. Os \textit{links} de prova correspondem a
+\nProvas{} provas distintas (edição e curso); quando há vários cadernos da mesma prova, só um é extraído, para não
+indexar a mesma questão várias vezes.
 
 \textbf{Extração por regras, sem LLM no caminho dos dados.} A decisão central desta camada foi extrair com regras
 sobre a geometria do PDF (biblioteca PyMuPDF) em vez de enviar as páginas a um modelo de linguagem. Três razões:
@@ -58,19 +59,7 @@ que são linhas de tabela ou fórmulas, expoentes e símbolos perdidos, rótulos
 e figuras vetoriais recortadas sem legenda. A consequência para a busca é limitada, porque o texto corrido é
 recuperado corretamente, mas uma em cada quatro questões exibe algum defeito ao ser renderizada.
 
-\begin{table}[ht]
-\centering
-\caption{Qualidade da extração em amostras conferidas (acertos/questões aplicáveis).}
-\label{tab:qualidade}
-\small
-\begin{tabular}{@{}lccc@{}}
-\toprule
-Campo & A, antes das correções & A, depois & B (independente) \\
-\midrule
 \input{tab-qualidade}
-\bottomrule
-\end{tabular}
-\end{table}
 
 \textbf{Limitações.} (i) Diagramas não são convertidos para Mermaid: ficam como recorte de imagem com página de
 origem, e o cliente renderiza Mermaid apenas quando o campo existe. O repositório traz um gancho opcional que

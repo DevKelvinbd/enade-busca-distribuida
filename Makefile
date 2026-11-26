@@ -3,7 +3,7 @@ SHELL := /bin/bash
 ANOS ?=
 PIPE := docker compose run --rm --no-deps
 
-.PHONY: ajuda env subir parar limpar estado logs coletar extrair publicar ingestao testes dlq latencia vazao resiliencia graficos relatorio
+.PHONY: ajuda env subir parar limpar estado logs coletar extrair publicar ingestao testes dlq latencia vazao resiliencia graficos numeros relatorio
 
 ajuda: ## lista os alvos
 	@grep -E '^[a-z_-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -55,5 +55,8 @@ resiliencia: ## RNF04: derruba consumidor, broker e nó do ES durante a ingestã
 graficos: ## gera as figuras do relatório a partir de bench/resultados
 	.venv/bin/python bench/graficos.py
 
-relatorio: ## compila o relatório (docs/relatorio/relatorio.pdf)
+numeros: ## gera números e tabelas do relatório a partir dos dados e de bench/resultados
+	.venv/bin/python bench/numeros.py
+
+relatorio: numeros ## compila o relatório (docs/relatorio/relatorio.pdf)
 	cd docs/relatorio && tectonic relatorio.tex

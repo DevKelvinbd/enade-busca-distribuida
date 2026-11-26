@@ -1,0 +1,35 @@
+[
+ {
+  "id": "2021-ciencia-da-computacao-bacharelado-q23",
+  "midia": {
+   "tipo": "diagrama",
+   "formato": "mermaid",
+   "pagina": 32,
+   "metodo": "llm-assistido: Claude (Anthropic), conferido com a página do PDF",
+   "descricao": "Árvore binária com raiz J. Filhos de J: D (esquerda) e O (direita). D tem apenas o filho esquerdo A. Filhos de O: L (esquerda) e R (direita). Filhos de L: K (esquerda) e M (direita).",
+   "conteudo": "graph TD\n  J((J)) --> D((D))\n  J --> O((O))\n  D --> A((A))\n  O --> L((L))\n  O --> R((R))\n  L --> K((K))\n  L --> M((M))"
+  }
+ },
+ {
+  "id": "2021-ciencia-da-computacao-bacharelado-q34",
+  "midia": {
+   "tipo": "diagrama",
+   "formato": "mermaid",
+   "pagina": 43,
+   "metodo": "llm-assistido: Claude (Anthropic), conferido com a página do PDF",
+   "descricao": "Dígrafo com pesos, vértices A a G. Arcos: D→A (5), D→B (9), D→E (5), D→F (1), A→B (2), B→C (8), E→B (1), E→C (5), F→E (3), F→G (1), G→E (1).",
+   "conteudo": "graph LR\n  D((D)) -->|5| A((A))\n  D -->|9| B((B))\n  D -->|5| E((E))\n  D -->|1| F((F))\n  A -->|2| B\n  B -->|8| C((C))\n  E -->|1| B\n  E -->|5| C\n  F -->|3| E\n  F -->|1| G((G))\n  G -->|1| E"
+  }
+ },
+ {
+  "id": "2021-sistemas-de-informacao-bacharelado-q32",
+  "midia": {
+   "tipo": "diagrama",
+   "formato": "mermaid",
+   "pagina": 35,
+   "metodo": "llm-assistido: Claude (Anthropic), conferido com a página do PDF",
+   "descricao": "Diagrama de sequência entre o ator SAMU e os objetos Regulacao, API, hospitalA e hospitalB, com 15 mensagens numeradas. As chamadas 4, 5, 10 e 12 são assíncronas (seta aberta); as respostas são tracejadas.",
+   "conteudo": "sequenceDiagram\n  actor SAMU\n  participant R as Regulacao\n  participant API\n  participant HA as hospitalA\n  participant HB as hospitalB\n  SAMU->>R: 1: solicitarLeito()\n  R->>API: 2: procurarLeitos()\n  API->>API: 3: verificarTodos()\n  API-)HA: 4: procurarVaga()\n  API-)HB: 5: procurarVaga()\n  HA-->>API: 6: disponibilidade\n  HB-->>API: 7: disponibilidade\n  API-->>R: 8: vagas disponiveis\n  R->>API: 9: escolherLeito(hosp)\n  API-)HA: 10: definirVaga()\n  HA-->>API: 11: ok\n  API-)HB: 12: definirVaga()\n  HB-->>API: 13: ok\n  API-->>R: 14: vaga definida\n  R-->>SAMU: 15: vaga"
+  }
+ }
+]

@@ -63,7 +63,7 @@ make estado
 *(ação: mostrar uma questão extraída, com a origem)*
 
 ```bash
-head -1 data/processed/2021/sistemas-de-informacao.jsonl | python3 -m json.tool | head -40
+head -1 data/processed/2021/sistemas-de-informacao-bacharelado.jsonl | python3 -m json.tool | head -40
 ```
 
 > **Integrante 2:** "O coletor baixou {{N_PDFS}} PDFs do INEP, entre provas, gabaritos, padrões de resposta e

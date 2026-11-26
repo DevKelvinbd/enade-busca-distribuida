@@ -159,7 +159,7 @@ válidas em uma chamada \cod{\_bulk}; (4) só então confirma o \textit{offset}.
 pelo-menos-uma-vez: uma queda entre os passos 3 e 4 faz o lote ser relido.
 
 \textbf{Idempotência (RF10).} A releitura não duplica porque o \cod{\_id} do documento é o identificador
-determinístico da questão (\cod{ano-curso-rótulo}, por exemplo \cod{2021-sistemas-de-informacao-q09}). Reindexar o
+determinístico da questão (\cod{ano-curso-rótulo}, por exemplo \cod{2021-sistemas-de-informacao-bacharelado-q09}). Reindexar o
 mesmo \cod{\_id} substitui o documento. O mesmo vale para reprocessar um PDF ou republicar um arquivo: o efeito
 final é o de exatamente-uma-vez sem depender de transações do Kafka.
 

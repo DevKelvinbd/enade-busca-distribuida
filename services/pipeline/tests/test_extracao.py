@@ -463,3 +463,19 @@ def test_questionario_sem_titulo_no_fim_do_caderno():
                    "QUESTÃO 02", "Outra pergunta de percepção", "(A) a", "(B) b", "(C) c", "(D) d", "(E) e"]),
     ])
     assert [q.rotulo for q in segmentar(paginas)] == ["Q01", "Q02", "Q03", "Q04", "Q05", "Q06"]
+
+
+def test_curadoria_mermaid_e_idempotente_e_respeita_o_contrato():
+    from enade.extracao import curadoria
+    from enade.schema import Midia
+
+    curadas = curadoria._curadas()
+    assert curadas, "o arquivo de mídias curadas deve existir"
+    for qid, midias in curadas.items():
+        for m in midias:
+            Midia(**m)  # cada entrada precisa ser válida no contrato
+            assert m["formato"] == "mermaid" and m["metodo"].startswith("llm-assistido")
+        q = {"id": qid, "midias": []}
+        assert curadoria.aplicar(q) == len(midias)
+        assert curadoria.aplicar(q) == 0  # segunda aplicação não duplica
+        assert len(q["midias"]) == len(midias)

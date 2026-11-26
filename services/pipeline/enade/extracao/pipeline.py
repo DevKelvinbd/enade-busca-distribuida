@@ -153,6 +153,12 @@ def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
             figuras_pag[p.numero] = figs
 
         brutas = segmentar(paginas, tabelas_md)
+        if len(brutas) < 20:
+            # 2004–2005: título da questão é só o número
+            alternativa = segmentar(paginas, tabelas_md, so_numero=True)
+            if len(alternativa) >= len(brutas) + 5:
+                brutas = alternativa
+        est["paginas_ocr"] = sum(1 for p in paginas if p.ocr)
 
         # ---- gabarito e padrão de resposta
         gab: Gabarito | None = None
@@ -441,7 +447,7 @@ def preparar_contexto(
         "recortar": recortar,
         "llm": llm.ativo(),
         "llm_classificar": llm.ativo() and os.environ.get("LLM_CLASSIFICAR") == "1",
-        "llm_restantes": int(os.environ.get("LLM_MAX_FIGURAS", "200")),
+        "llm_restantes": int(os.environ.get("LLM_MAX_FIGURAS", "40")),  # teto por prova
         "carimbo": carimbo or datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     return provas, ctx

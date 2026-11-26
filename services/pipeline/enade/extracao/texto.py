@@ -12,10 +12,14 @@ corrige três defeitos recorrentes do acervo:
 """
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import pymupdf
 
@@ -88,6 +92,7 @@ class Pagina:
     duas_colunas: bool
     n_imagens: int = 0
     calha: float | None = None
+    ocr: bool = False  # parte do texto veio de OCR (fonte sem Unicode)
 
 
 # --------------------------------------------------------------------------- #
@@ -319,7 +324,7 @@ def _cortar_na_calha(linha: dict, calha: float | None) -> list[dict]:
     return partes or [linha]
 
 
-def _segs_da_pagina(page: pymupdf.Page, numero: int) -> tuple[list[Seg], float | None]:
+def _segs_da_pagina(page: pymupdf.Page, numero: int) -> tuple[list[Seg], float | None, bool]:
     segs: list[Seg] = []
     ruins = origens_embaralhadas(page.parent, page)
     d = page.get_text("rawdict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP)
@@ -334,7 +339,79 @@ def _segs_da_pagina(page: pymupdf.Page, numero: int) -> tuple[list[Seg], float |
             s = _seg_de_linha(parte, numero, ruins)
             if s is not None:
                 segs.append(s)
-    return segs, calha
+    ocr = _corrigir_sem_unicode(page, segs) if any("\ufffd" in s.texto for s in segs) else False
+    return segs, calha, ocr
+
+
+# --------------------------------------------------------------------------- #
+# OCR de trechos sem Unicode (opcional)
+# --------------------------------------------------------------------------- #
+@lru_cache(maxsize=1)
+def _ocr_idioma() -> str | None:
+    """Idioma do Tesseract a usar, ou None se o OCR não está disponível/ativado."""
+    if os.environ.get("ENADE_OCR", "1") == "0" or not shutil.which("tesseract"):
+        return None
+    try:
+        r = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=20)
+        idiomas = set((r.stdout + r.stderr).split())
+    except Exception:  # noqa: BLE001
+        return None
+    return "por" if "por" in idiomas else ("eng" if "eng" in idiomas else None)
+
+
+def _ocr_palavras(page: pymupdf.Page, dpi: int = 200) -> list[tuple[float, float, float, float, str]]:
+    """Palavras reconhecidas na página: (x0, y0, x1, y1, texto), em pontos."""
+    idioma = _ocr_idioma()
+    if idioma is None:
+        return []
+    try:
+        png = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY, alpha=False).tobytes("png")
+        r = subprocess.run(
+            ["tesseract", "stdin", "stdout", "-l", idioma, "--psm", "3", "tsv"],
+            input=png, capture_output=True, timeout=120,
+        )
+    except Exception:  # noqa: BLE001
+        return []
+    k = 72.0 / dpi
+    palavras = []
+    for linha in r.stdout.decode("utf-8", "ignore").splitlines()[1:]:
+        c = linha.split("\t")
+        if len(c) < 12 or not c[11].strip():
+            continue
+        try:
+            x, y, w, h, conf = int(c[6]), int(c[7]), int(c[8]), int(c[9]), float(c[10])
+        except ValueError:
+            continue
+        if conf < 20:
+            continue
+        palavras.append((x * k, y * k, (x + w) * k, (y + h) * k, c[11].strip()))
+    return palavras
+
+
+def _corrigir_sem_unicode(page: pymupdf.Page, segs: list[Seg]) -> bool:
+    """Fontes com codificação própria e sem ToUnicode saem como U+FFFD.
+
+    Se houver Tesseract, os trechos afetados são relidos por OCR (só eles; o
+    resto da página continua vindo do texto do PDF). Devolve True se usou OCR.
+    """
+    ruins = [s for s in segs if s.texto.count("\ufffd") >= max(2, 0.3 * len(s.texto.replace(" ", "")))]
+    usou = False
+    if ruins:
+        palavras = _ocr_palavras(page)
+        for s in ruins:
+            dentro = [
+                w for w in palavras
+                if s.x0 - 2 <= (w[0] + w[2]) / 2 <= s.x1 + 2 and s.y0 - 2 <= (w[1] + w[3]) / 2 <= s.y1 + 2
+            ]
+            if dentro:
+                dentro.sort(key=lambda w: w[0])
+                s.texto = " ".join(w[4] for w in dentro)
+                usou = True
+    for s in segs:
+        if "\ufffd" in s.texto:
+            s.texto = re.sub(r"\s+", " ", s.texto.replace("\ufffd", "")).strip()
+    segs[:] = [s for s in segs if s.texto.strip()]
+    return usou
 
 
 # --------------------------------------------------------------------------- #
@@ -526,12 +603,13 @@ def marcar_cabecalhos(paginas: list[Pagina]) -> None:
 # API
 # --------------------------------------------------------------------------- #
 def ler_pagina(page: pymupdf.Page, numero: int) -> Pagina:
-    segs, calha = _segs_da_pagina(page, numero)
+    segs, calha, ocr = _segs_da_pagina(page, numero)
     largura, altura = page.rect.width, page.rect.height
     classes = [_classe(s, calha, largura) for s in segs]
     duas = calha is not None
     linhas = _ordenar(_juntar_em_linhas(segs, classes), duas)
-    return Pagina(numero, largura, altura, linhas, segs, duas, n_imagens=len(page.get_images()), calha=calha)
+    return Pagina(numero, largura, altura, linhas, segs, duas, n_imagens=len(page.get_images()), calha=calha,
+                  ocr=ocr)
 
 
 def ler_documento(doc: pymupdf.Document) -> list[Pagina]:

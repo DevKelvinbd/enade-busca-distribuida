@@ -116,6 +116,9 @@ input:focus, select:focus, .botao:focus-visible { outline: 2px solid var(--ocre)
 
 .resumo { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; color: var(--tinta-2); font-size: 14px; min-height: 28px; }
 .resumo b { color: var(--tinta); }
+.resumo.carregando { opacity: .45; }
+.resumo.carregando::after { content: "buscando…"; font-style: italic; }
+.filtros:empty { display: none; }
 .etiqueta { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .etiqueta.hit { background: var(--verde-claro); color: var(--verde); }
 .etiqueta.miss { background: var(--ocre-claro); color: #8a5310; }

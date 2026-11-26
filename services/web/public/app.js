@@ -148,14 +148,19 @@ function parametrosBusca() {
   return p;
 }
 
+let buscaAtual = 0;
 async function buscar() {
+  const esta = ++buscaAtual;
+  $("#resumo").classList.add("carregando");
   try {
     const r = await api("/questoes?" + parametrosBusca());
+    if (esta !== buscaAtual) return; // chegou uma resposta antiga: vale só a da última busca
+    $("#resumo").classList.remove("carregando");
     desenharResumo(r);
     desenharFiltros(r.facetas);
     desenharResultados(r);
     desenharPaginacao(r);
-  } catch (e) { tratarErro(e); }
+  } catch (e) { if (esta === buscaAtual) { $("#resumo").classList.remove("carregando"); tratarErro(e); } }
 }
 
 function desenharResumo(r) {
@@ -360,6 +365,9 @@ async function desenharMidias(alvo, midias) {
     alvo.appendChild(caixa);
     if (m.formato === "imagem") {
       c.innerHTML = `<img loading="lazy" alt="${esc(m.descricao || "Figura da questão")}" src="${API}/media/${m.conteudo.split("/").map(encodeURIComponent).join("/")}">`;
+      $("img", c).addEventListener("error", () => {
+        c.innerHTML = '<span class="sub">Recorte da figura indisponível neste ambiente (gerado pela etapa de extração em data/media).</span>';
+      });
     } else if (m.formato === "markdown") {
       renderizarTexto(c, m.conteudo);
     } else if (m.formato === "latex") {

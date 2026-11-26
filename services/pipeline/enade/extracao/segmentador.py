@@ -27,7 +27,7 @@ RE_QUESTAO = re.compile(
 RE_DISCURSIVA_SO = re.compile(r"^DISCURSIVA\s+(?P<nd>\d{1,2})$", re.I)
 RE_FG = re.compile(r"^(?:\d+\s*)?(?:PARTE\s+\w+\s*-*\s*)?FORMACAO\s+GERAL\s*$", re.I)
 RE_CE = re.compile(r"^(?:\d+\s*)?(?:PARTE\s+\w+\s*-*\s*)?COMPONENTES?\s+ESPECIFICOS?\b.{0,70}$", re.I)
-RE_MODO_DISC = re.compile(r"^QUESTOES\s+DISCURSIVAS\b.{0,40}$", re.I)
+RE_MODO_DISC = re.compile(r"^QUESTOES\s+DISCURSIVAS\b.{0,40}$", re.I)  # "... DE 1 A 3"
 RE_MODO_OBJ = re.compile(r"^QUESTOES\s+(?:DE\s+MULTIPLA\s+ESCOLHA|OBJETIVAS)\b.{0,40}$", re.I)
 RE_QUESTIONARIO = re.compile(r"^QUESTIONARIO\s+DE\s+PERCEPCAO|^PERCEPCAO\s+(?:SOBRE|D)A\s+PROVA", re.I)
 RE_CAPA = re.compile(r"LEIA COM ATENCAO|CARTAO-RESPOSTA|CADERNO DE RESPOSTAS|CHEFE DE SALA|FOLHA DE RESPOSTAS", re.I)
@@ -108,7 +108,16 @@ def identificar_titulo(texto: str) -> tuple[str, int | None] | None:
 # --------------------------------------------------------------------------- #
 # 1) corte do fluxo em questões
 # --------------------------------------------------------------------------- #
-def segmentar(paginas: list[Pagina], tabelas_md: dict | None = None) -> list[QuestaoBruta]:
+def segmentar(
+    paginas: list[Pagina], tabelas_md: dict | None = None, so_numero: bool = False
+) -> list[QuestaoBruta]:
+    """Corta o fluxo de linhas em questões.
+
+    ``so_numero``: provas de 2004–2005 (Cesgranrio) em que o título da questão
+    é só o número ("8" ou "21."). Para não confundir com números soltos do
+    texto, o número precisa ser o próximo da sequência; a faixa vem dos
+    títulos de seção ("QUESTÕES DE MÚLTIPLA ESCOLHA de 8 a 34").
+    """
     # "FORMAÇÃO GERAL" como cabeçalho corrente (2025): o componente é dado pela página
     def na_margem(l: Linha, p: Pagina) -> bool:
         return l.y1 < 0.12 * p.altura or l.y0 > 0.88 * p.altura
@@ -127,6 +136,13 @@ def segmentar(paginas: list[Pagina], tabelas_md: dict | None = None) -> list[Que
     modo_discursivo = False
     marcador_visto = False
     fim = False
+    prox = {"objetiva": 1, "discursiva": 1}  # próximo número esperado (modo so_numero)
+    limite = {"objetiva": 99, "discursiva": 99}
+
+    def faixa(n: str, tipo: str) -> None:
+        m = re.search(r"\bDE\s+(\d{1,2})\s+A\s+(\d{1,2})\b", n)
+        if m:
+            prox[tipo], limite[tipo] = int(m.group(1)), int(m.group(2))
 
     for p in paginas:
         if fim:
@@ -160,17 +176,24 @@ def segmentar(paginas: list[Pagina], tabelas_md: dict | None = None) -> list[Que
                 atual, pendentes = None, []
                 continue
             if RE_MODO_DISC.match(n):
+                faixa(n, "discursiva")
                 modo_discursivo = True
                 marcador_visto = True
                 atual, pendentes = None, []
                 continue
             if RE_MODO_OBJ.match(n):
+                faixa(n, "objetiva")
                 modo_discursivo = False
                 atual, pendentes = None, []
                 continue
             if l.cabecalho:
                 continue
             tit = identificar_titulo(l.texto)
+            if tit is None and so_numero and marcador_visto:
+                m = re.fullmatch(r"(\d{1,2})\s*\.?", l.texto.strip())
+                tipo_n = "discursiva" if modo_discursivo else "objetiva"
+                if m and prox[tipo_n] <= int(m.group(1)) <= min(prox[tipo_n] + 2, limite[tipo_n]):
+                    tit = ("objetiva", int(m.group(1)))  # vira discursiva abaixo, se for o caso
             if tit is not None:
                 tipo, numero = tit
                 if tipo == "objetiva" and modo_discursivo:
@@ -178,6 +201,7 @@ def segmentar(paginas: list[Pagina], tabelas_md: dict | None = None) -> list[Que
                 if numero is None:
                     numero = 1 + sum(1 for q in questoes if q.tipo == "discursiva")
                 chave = (tipo, numero)
+                prox[tipo] = numero + 1
                 if tem_questionario and chave in vistos:
                     # página do questionário de percepção: as "QUESTÃO 1..9" dele não são do exame
                     fim = True

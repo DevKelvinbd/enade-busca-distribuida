@@ -11,7 +11,7 @@ O que faz quando ativo:
     conhecimento e competências dentre listas fechadas de candidatos.
 
 Variáveis: ``LLM_MODELO`` (padrão ``claude-opus-5-5``), ``LLM_MAX_FIGURAS``
-(teto de figuras convertidas por execução; padrão 200, para limitar custo).
+(teto de figuras convertidas por prova; padrão 40, para limitar custo).
 Cada resposta fica em cache por hash da imagem e o consumo de tokens é
 acumulado em ``processed/_uso_llm.jsonl`` para estimar o custo no relatório.
 """
@@ -104,6 +104,7 @@ def _chamar(conteudo: list[dict], esquema: dict, raiz: Path | None) -> dict | No
     if not texto:
         return None
     if raiz is not None:
+        (raiz / "processed").mkdir(parents=True, exist_ok=True)
         uso = {
             "modelo": resposta.model,
             "entrada": resposta.usage.input_tokens,

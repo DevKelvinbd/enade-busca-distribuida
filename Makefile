@@ -32,8 +32,8 @@ coletar: ## baixa provas, gabaritos e diretrizes do INEP (ANOS="2021 2023" opcio
 extrair: ## extrai as questões dos PDFs baixados para data/processed
 	$(PIPE) produtor python -m enade.extracao --dados /dados $(if $(ANOS),--anos $(ANOS),)
 
-publicar: ## publica no Kafka o que ainda não foi publicado
-	$(PIPE) produtor python -m enade.produtor $(if $(ANOS),--anos $(ANOS),)
+publicar: ## publica no Kafka o que ainda não foi publicado (FORCAR=1 republica; o índice não duplica)
+	$(PIPE) produtor python -m enade.produtor $(if $(ANOS),--anos $(ANOS),) $(if $(FORCAR),--forcar,)
 
 ingestao: coletar extrair publicar ## coleta + extração + publicação
 

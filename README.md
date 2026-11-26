@@ -47,6 +47,8 @@ make extrair      # PDFs -> data/processed/<ano>/<curso>.jsonl (uma questão por
 make publicar     # publica no Kafka; os consumidores indexam no Elasticsearch
 ```
 
+`make publicar FORCAR=1` republica tudo (seguro: o índice não duplica).
+
 O acervo completo tem cerca de 3 GB e a extração leva de 25 minutos a algumas horas, conforme a máquina (as
 provas de 2009 publicadas sem camada de texto passam por OCR). Para um recorte: `make ingestao ANOS="2021 2023"`. Reexecutar qualquer etapa é seguro: o coletor pula o
 que já baixou, o produtor pula arquivos já publicados e o índice usa o identificador determinístico da
@@ -106,6 +108,20 @@ make graficos      # figuras do relatório
 make numeros       # tabelas e números do relatório, lidos dos resultados (nada é digitado à mão)
 make relatorio     # compila docs/relatorio/relatorio.pdf (requer tectonic)
 ```
+
+## Resultados medidos
+
+Detalhes, método e discussão estão no [relatório](docs/relatorio/relatorio.pdf); os dados brutos, em
+`bench/resultados/`. Ambiente: um notebook Apple M4 (10 núcleos, 16 GB), Docker com 7,75 GB.
+
+| Métrica | Valor |
+|---|---|
+| Acervo | 1.948 PDFs coletados (3,3 GB); 20.106 questões de 497 provas, 112 cursos e 20 edições |
+| Qualidade da extração | amostra independente de 30 questões: 73 % com todos os campos corretos; tipo, componente e gabarito corretos nas 90 conferidas ([docs/validacao](docs/validacao/README.md)) |
+| Vazão de ingestão | 718 documentos/s indexados; lag máximo do grupo: 577 mensagens |
+| Latência sem cache (10 usuários) | p50 104 ms · p95 223 ms · p99 329 ms |
+| Latência com cache (10 usuários) | p50 10 ms · p95 25 ms · p99 76 ms; taxa de acerto 97,5 % |
+| Falha induzida | `SIGKILL` em consumidor, broker e nó do Elasticsearch durante a carga: 0 perdidos, 0 duplicados |
 
 ## Segurança
 

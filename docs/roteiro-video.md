@@ -5,8 +5,9 @@
 **O edital exige mostrar:** o fluxo de dados, a busca interdisciplinar, o cache e os perfis de acesso,
 incluindo o **erro 403** do Estudante em rota restrita (RF25).
 
-Troque `Integrante 1…5` pelos nomes. As falas somam cerca de 640 palavras: em ritmo normal de leitura
-(140 a 150 palavras por minuto) cabem em 4 min 30 s, deixando folga para as ações na tela.
+Troque `Integrante 1…5` pelos nomes. As falas somam cerca de 650 palavras: em ritmo normal de leitura
+(140 a 150 palavras por minuto) levam de 4,4 a 4,7 minutos, ou seja, sobra pouco: narre enquanto executa as
+ações e ensaie com cronômetro.
 
 | # | Tempo | Quem | Bloco | O que prova |
 |---|---|---|---|---|
@@ -20,7 +21,9 @@ Troque `Integrante 1…5` pelos nomes. As falas somam cerca de 640 palavras: em 
 
 ## Antes de gravar (preparação, fora do vídeo)
 
-1. `docker compose up -d` e aguarde `make estado` mostrar tudo *healthy*; acervo já indexado (`make publicar`).
+1. `docker compose up -d` e aguarde `make estado` mostrar tudo *healthy*; acervo já indexado (`make publicar`;
+   a aba inicial deve mostrar 20.106 questões). Os números citados nas falas vêm de `bench/resultados/` e do
+   relatório: se a equipe refizer os experimentos, atualize as falas.
 2. Abra o arquivo `.env` em uma janela **que não será gravada** para copiar as senhas de demonstração.
    Nunca mostre o `.env` nem digite a senha com o campo visível.
 3. Deixe prontas **três abas** do navegador (zoom 125 %):
@@ -38,11 +41,11 @@ Troque `Integrante 1…5` pelos nomes. As falas somam cerca de 640 palavras: em 
 
 **Tela:** slide único com o diagrama da arquitetura (Figura 1 do relatório); aos 0:25, terminal com `make estado`.
 
-> **Integrante 1:** "O ENADE publica provas desde 2004, mas esse acervo está espalhado em mais de {{N_PDFS}}
-> PDFs. Achar todas as questões sobre um tema, em todos os cursos, é inviável à mão. Nossa plataforma, a
-> ENADE Busca, resolve isso em cinco camadas: a ingestão coleta e extrai as questões dos PDFs; o Kafka
-> transporta; o Elasticsearch indexa; uma API com Redis serve as buscas; e um cliente web entrega ao usuário.
-> Por cima de tudo, Kerberos autentica os serviços entre si e LDAP autentica as pessoas."
+> **Integrante 1:** "O ENADE publica provas desde 2004, mas o acervo está espalhado em quase dois mil PDFs.
+> Achar todas as questões sobre um tema, em todos os cursos, é inviável à mão. A ENADE Busca resolve isso em
+> cinco camadas: a ingestão coleta e extrai as questões; o Kafka transporta; o Elasticsearch indexa; uma API
+> com Redis serve as buscas; e um cliente web entrega ao usuário. Kerberos autentica os serviços entre si e
+> LDAP autentica as pessoas."
 
 *(ação: mostrar o terminal)*
 
@@ -50,9 +53,9 @@ Troque `Integrante 1…5` pelos nomes. As falas somam cerca de 640 palavras: em 
 make estado
 ```
 
-> **Integrante 1:** "Tudo sobe com um `docker compose up`: três brokers Kafka em KRaft, três nós de
-> Elasticsearch, o KDC Kerberos, o OpenLDAP, o Redis, dois consumidores, a API e o cliente. Três nós em cada
-> cluster é o mínimo para perder um e continuar funcionando."
+> **Integrante 1:** "Tudo sobe com um `docker compose up`: três brokers Kafka, três nós de Elasticsearch,
+> Kerberos, LDAP, Redis, dois consumidores, a API e o cliente. Três nós por cluster é o mínimo para perder um
+> e continuar funcionando."
 
 ---
 
@@ -66,22 +69,21 @@ make estado
 head -1 data/processed/2021/sistemas-de-informacao-bacharelado.jsonl | python3 -m json.tool | head -40
 ```
 
-> **Integrante 2:** "O coletor baixou {{N_PDFS}} PDFs do INEP, entre provas, gabaritos, padrões de resposta e
-> diretrizes. O extrator transforma cada questão em um documento: texto-base, enunciado, alternativas,
-> gabarito, se é objetiva ou discursiva, se foi anulada, área, curso, ano, competências — e a rastreabilidade:
-> o PDF e a página de onde ela saiu. Tabelas viram Markdown e fórmulas viram LaTeX. No total são
-> {{N_QUESTOES}} questões, e numa amostra de {{N_AMOSTRA}} conferidas a segmentação acertou {{ACERTO}}."
+> **Integrante 2:** "O coletor baixou 1.948 PDFs do INEP. O extrator transforma cada questão em um documento:
+> texto-base, enunciado, alternativas, gabarito, tipo, se foi anulada, curso, ano, competências — e o PDF e a
+> página de onde ela saiu. Tabelas viram Markdown e fórmulas viram LaTeX. São 20.106 questões de 20 edições;
+> numa amostra independente, 73% saíram com todos os campos corretos."
 
 *(ação: publicar e mostrar os consumidores indexando)*
 
 ```bash
-make publicar ANOS=2021
+make publicar ANOS=2021 FORCAR=1
 docker compose logs -f --tail 5 consumidor
 ```
 
-> **Integrante 2:** "O produtor publica no Kafka com `acks=all` e a chave é o identificador da questão. Os
-> consumidores validam cada mensagem contra o contrato, indexam em lote e só então confirmam o offset. Como o
-> identificador vira o `_id` no Elasticsearch, reprocessar o mesmo arquivo não duplica nada."
+> **Integrante 2:** "O produtor publica no Kafka com a chave igual ao identificador da questão. Os consumidores
+> validam cada mensagem, indexam em lote e só então confirmam o offset. Como o identificador vira o `_id` no
+> Elasticsearch, republicar o mesmo arquivo, como acabei de fazer, não duplica nada."
 
 *(ação: mostrar a fila de erro)*
 
@@ -89,9 +91,9 @@ docker compose logs -f --tail 5 consumidor
 make dlq
 ```
 
-> **Integrante 2:** "Mensagem malformada não para o fluxo: vai para o tópico de erro com o motivo. E no
-> experimento de falha, matamos um consumidor, um broker e um nó do Elasticsearch durante a carga: ao religar,
-> o índice fechou com as {{N_QUESTOES}} questões — zero perda, zero duplicata."
+> **Integrante 2:** "Mensagem malformada vai para o tópico de erro com o motivo. E no experimento de falha
+> matamos um consumidor, um broker e um nó do Elasticsearch durante a carga: ao religar, o índice fechou com
+> as 20.106 questões — zero perda, zero duplicata."
 
 ---
 
@@ -101,25 +103,26 @@ make dlq
 
 *(ação: digitar **ética** e buscar; apontar o contador de cursos e os termos destacados)*
 
-> **Integrante 3:** "Entrei como estudante. Busco por 'ética': o resultado traz questões de
-> {{N_CURSOS_ETICA}} cursos diferentes — Direito, Enfermagem, Engenharia, Computação — com o termo destacado
-> no trecho. Essa é a busca interdisciplinar: um índice único, em que o curso é só um filtro."
+> **Integrante 3:** "Entrei como estudante. Busco por 'ética': são 1.701 questões de 112 cursos — Direito,
+> Enfermagem, Engenharia, Computação — com o termo destacado. Essa é a busca interdisciplinar: um índice
+> único, em que o curso é só um filtro."
 
 *(ação: marcar **Agrupar questões equivalentes entre cursos**)*
 
-> **Integrante 3:** "As questões de Formação Geral são iguais nas provas de todos os cursos do mesmo ano.
-> Ligando o agrupamento, cada questão aparece uma vez, com a lista de cursos em que foi aplicada."
+> **Integrante 3:** "A Formação Geral é igual nas provas de todos os cursos do ano. Ligando o agrupamento, as
+> 1.701 viram 658 questões distintas, cada uma com a lista de cursos em que foi aplicada."
 
 *(ação: desmarcar o agrupamento; buscar **moral**; depois **éticos**)*
 
 > **Integrante 3:** "A busca entende português. 'Moral' encontra questões de ética pelo dicionário de
 > sinônimos, e 'éticos', no plural, encontra 'ética' pela radicalização."
 
-*(ação: filtrar Ano = 2021 e Tipo = Objetiva; abrir uma questão com tabela — sugestão: buscar
-**mobilidade urbana** e clicar em "Ver questão")*
+*(ação: filtrar Ano = 2021 e Tipo = Objetiva; buscar **integração SAMU hospitais diagrama de sequência**,
+clicar em "Ver questão" e rolar até o diagrama)*
 
-> **Integrante 3:** "Os filtros combinam área, curso, ano, tipo e competência. No detalhe, a tabela que estava
-> desenhada no PDF aparece renderizada a partir do Markdown, e no rodapé está a origem: o arquivo e a página."
+> **Integrante 3:** "Os filtros combinam área, curso, ano, tipo e competência. Nesta questão, o diagrama de
+> sequência do PDF aparece renderizado a partir de código Mermaid, e no rodapé está a origem: o arquivo e a
+> página."
 
 ---
 
@@ -131,12 +134,13 @@ make dlq
 apontar "cache HIT" e o novo tempo)*
 
 > **Integrante 4:** "Primeira vez que essa consulta é feita: cache MISS, a API foi ao Elasticsearch e levou
-> {{MS_MISS}} milissegundos. Repito a mesma busca: cache HIT, {{MS_HIT}} milissegundos — a resposta veio do
-> Redis. No teste de carga, o p95 caiu de {{P95_SEM}} para {{P95_COM}} milissegundos."
+> *[ler o tempo na tela; no ensaio, cerca de 160]* milissegundos. Repito a mesma busca: cache HIT, *[ler; no
+> ensaio, 4]* milissegundos — a resposta veio do Redis. No teste de carga com dez usuários simultâneos, o p95
+> caiu de 223 para 25 milissegundos, com 97% de acerto."
 
-> **Integrante 4:** "A chave do cache inclui o perfil, então a resposta do professor, que tem gabarito, nunca é
-> servida a um estudante. E inclui a geração do índice: quando o consumidor indexa algo novo, a geração muda e
-> o cache antigo deixa de valer, além de expirar sozinho em cinco minutos."
+> **Integrante 4:** "A chave do cache inclui o perfil, então a resposta do professor, com gabarito, nunca vai
+> para um estudante. E inclui a geração do índice: quando o consumidor indexa algo novo, o cache antigo deixa
+> de valer."
 
 *(ação: clicar em **+ Lista** em três questões; abrir **Minha lista**; recarregar a página com F5)*
 
@@ -145,8 +149,7 @@ apontar "cache HIT" e o novo tempo)*
 
 *(ação: aba B, aba **Saúde** — apontar a taxa de acerto e os cartões verdes)*
 
-> **Integrante 4:** "Na aba Saúde vemos a taxa de acerto do cache e o estado de cada dependência:
-> Elasticsearch, Redis, LDAP e o lag dos consumidores Kafka."
+> **Integrante 4:** "Na aba Saúde vemos a taxa de acerto do cache e o estado de cada dependência."
 
 ---
 
@@ -156,8 +159,8 @@ apontar "cache HIT" e o novo tempo)*
 
 *(ação: na aba A, abrir uma questão e clicar em **Ver gabarito**; depois abrir a aba **Painéis**)*
 
-> **Integrante 5:** "O login é feito no LDAP, e o grupo do usuário define o perfil. O estudante busca, mas não
-> recebe gabarito. Se ele tenta: 403, acesso negado. O mesmo nos painéis analíticos: 403."
+> **Integrante 5:** "O login é feito no LDAP, e o grupo define o perfil. O estudante busca, mas não recebe
+> gabarito. Se ele tenta: 403, acesso negado. O mesmo nos painéis: 403."
 
 *(ação: terminal — a mesma negação direto na API; `$TOKEN_ESTUDANTE` já está em variável)*
 
@@ -170,8 +173,8 @@ curl -i -H "Authorization: Bearer $TOKEN_ESTUDANTE" http://localhost:8000/carrin
 *(ação: aba B, Professor — abrir a mesma questão mostrando o gabarito em verde; aba **Painéis**; em
 **Minha lista**, clicar em **Exportar PDF** e abrir o arquivo)*
 
-> **Integrante 5:** "Já a professora vê o gabarito, os painéis — competências ao longo das edições e
-> distribuição por curso — e exporta a lista como um simulado em PDF, com folha de respostas."
+> **Integrante 5:** "Já a professora vê o gabarito, os painéis e exporta a lista como um simulado em PDF, com
+> folha de respostas."
 
 *(ação: terminal — identidade Kerberos da API vista pelo Elasticsearch)*
 
@@ -181,14 +184,13 @@ docker compose logs kafka1 | grep -m1 "Successfully logged in"
 ```
 
 > **Integrante 5:** "Entre os serviços não existe senha: cada um tem um keytab Kerberos. A API aparece para o
-> Elasticsearch como `svc-api` no realm Kerberos, só com permissão de leitura, e os brokers Kafka se
-> autenticam por GSSAPI."
+> Elasticsearch como `svc-api`, só com permissão de leitura, e os brokers Kafka se autenticam por GSSAPI."
 
 *(ação: slide final com os números)*
 
-> **Integrante 5:** "Fechando: {{N_QUESTOES}} questões de {{N_ANOS}} edições, indexadas a {{DOCS_S}}
-> documentos por segundo, busca com p95 de {{P95_SEM}} milissegundos sem cache e {{P95_COM}} com cache, e
-> nenhuma perda no teste de falha. O código e o relatório estão no repositório. Obrigado!"
+> **Integrante 5:** "Fechando: 20.106 questões de 20 edições, indexadas a 718 documentos por segundo, busca
+> com p95 de 223 milissegundos sem cache e 25 com cache, e nenhuma perda no teste de falha. O código e o
+> relatório estão no repositório. Obrigado!"
 
 ---
 

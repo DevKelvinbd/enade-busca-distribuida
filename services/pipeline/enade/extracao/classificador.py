@@ -100,9 +100,20 @@ def competencias(
 # --------------------------------------------------------------------------- #
 # mapa de prova (2025)
 # --------------------------------------------------------------------------- #
+_RE_CODIGO = re.compile(r"(?:\b[A-Z]{2,8}\s)?\b(?:OC|C|H)\s?\d{1,3}\s*[.:\-]\s*")
+
+
 def _limpar_codigo(celula: str) -> str:
+    """'FG_OC04. Meio ambiente, ...' -> 'Meio ambiente, ...'.
+
+    A extração da célula às vezes traz letras soltas do texto que transborda da
+    célula vizinha, antes do código ou no fim; elas são descartadas.
+    """
     t = re.sub(r"\s+", " ", (celula or "").replace("_", " ")).strip()
-    t = re.sub(r"^(?:[A-Z]{2,8}\s)?(?:C|H|OC)\s?\d{1,3}\s*[.:\-]\s*", "", t)
+    m = _RE_CODIGO.search(t)
+    if m:
+        t = t[m.end():]
+    t = re.sub(r"(?:\s+[a-zà-ú])+$", "", t)  # "... profissionais ou l i"
     return t.strip(" .;")
 
 
@@ -112,8 +123,16 @@ def _rotulo_competencia(celula: str) -> str:
     return (t[:1].upper() + t[1:])[:110]
 
 
+_RE_CEL_COMP = re.compile(r"(?<![A-Z])C\s?\d{1,3}\s*\.")
+_RE_CEL_OBJ = re.compile(r"\bOC\s?\d{1,3}\s*\.")
+
+
 def ler_mapa_prova(caminho) -> dict[int, dict]:
-    """{nº do item no caderno 1: {"competencias": [...], "objetos": [...], "gabarito": "C"}}."""
+    """{nº do item no caderno 1: {"competencias": [...], "objetos": [...], "gabarito": "C"}}.
+
+    As colunas são reconhecidas pelo conteúdo (código C01., OC04.), não pela
+    posição: o número de colunas vazias varia de um mapa para outro.
+    """
     doc = pymupdf.open(caminho)
     mapa: dict[int, dict] = {}
     try:
@@ -124,19 +143,20 @@ def ler_mapa_prova(caminho) -> dict[int, dict]:
                 continue
             for tab in tabelas:
                 for linha in tab.extract():
-                    if not linha or len(linha) < 4:
+                    cels = [re.sub(r"\s+", " ", (c or "").replace("_", " ")).strip() for c in linha]
+                    numero = next((c for c in cels if re.fullmatch(r"\d{1,2}", c)), None)
+                    if numero is None:
                         continue
-                    c0 = (linha[0] or "").strip()
-                    if not re.fullmatch(r"\d{1,2}", c0):
-                        continue
-                    n = int(c0)
+                    n = int(numero)
                     if n in mapa:
                         return mapa  # a numeração recomeçou: cadernos 2 a 5 (mesmos itens, outra ordem)
-                    objetos = [_limpar_codigo(c) for c in linha[4:6] if c and "*" not in c]
+                    gabarito = next((c.upper() for c in cels if re.fullmatch(r"[A-Ea-e]|(?i:anulad[ao])", c)), "")
+                    comps = [_rotulo_competencia(c) for c in cels if _RE_CEL_COMP.search(c) and not _RE_CEL_OBJ.search(c)]
+                    objetos = [_limpar_codigo(c) for c in cels if _RE_CEL_OBJ.search(c)]
                     mapa[n] = {
-                        "gabarito": (linha[1] or "").strip().upper(),
-                        "competencias": [c for c in [_rotulo_competencia(linha[2] or "")] if c],
-                        "objetos": [o[:1].upper() + o[1:110] for o in objetos if len(o) > 3],
+                        "gabarito": gabarito,
+                        "competencias": [c for c in comps if c][:1],
+                        "objetos": [o[:1].upper() + o[1:110] for o in objetos if len(o) > 3][:2],
                     }
     finally:
         doc.close()
@@ -245,19 +265,23 @@ class IndiceDiretrizes:
                 if o not in atual:
                     atual.append(o)
 
-    def objetos_do_curso(self, ano: int, curso: str) -> list[str]:
+    def objetos_do_curso(self, ano: int, curso: str, grau: str | None = None) -> list[str]:
+        """Objetos da área que corresponde ao curso (melhor coincidência de nome no ano)."""
         areas = self.por_ano.get(ano) or {}
         if not areas:
             return []
-        alvo = {t for t in slugificar(curso).split("-") if t not in {"de", "da", "do", "em", "e", "tecnologia"}}
+        ignorar = {"de", "da", "do", "em", "e", "tecnologia"}
+        base = {t for t in slugificar(curso).split("-") if t not in ignorar}
         melhor, melhor_s = None, 0.0
         for chave in areas:
-            toks = {t for t in chave.split("-") if t not in {"de", "da", "do", "em", "e", "tecnologia"}}
-            if not toks or not alvo:
+            toks = {t for t in chave.split("-") if t not in ignorar}
+            if not toks or not base:
                 continue
-            s = len(alvo & toks) / len(alvo | toks)
-            if s > melhor_s:
-                melhor, melhor_s = chave, s
+            # há anos com uma portaria por grau ("...-licenciatura") e anos sem distinção
+            for alvo in ([base | {grau}] if grau in ("bacharelado", "licenciatura") else []) + [base]:
+                s = len(alvo & toks) / len(alvo | toks)
+                if s > melhor_s:
+                    melhor, melhor_s = chave, s
         return areas[melhor] if melhor and melhor_s >= 0.6 else []
 
     def como_dict(self) -> dict:

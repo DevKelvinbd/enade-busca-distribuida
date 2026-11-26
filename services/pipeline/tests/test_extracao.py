@@ -411,3 +411,55 @@ def test_leitura_em_duas_colunas(tmp_path):
     assert p.duas_colunas
     assert textos[:12] == [f"esquerda linha {i:02d} com texto suficiente para a coluna" for i in range(12)]
     assert textos[12].startswith("direita linha 00")
+
+
+def test_titulo_so_com_numero_2005():
+    """Cesgranrio 2004–2005: o título é só o número; vale apenas o próximo da sequência."""
+    paginas = numerar([pagina(1, [
+        "FORMAÇÃO GERAL", "QUESTÕES DE MÚLTIPLA ESCOLHA de 1 a 2",
+        "1", "A população da cidade cresceu", "15", "por cento no período.", "",
+        "(A) a", "(B) b", "(C) c", "(D) d", "(E) e", "", "",
+        "2. Enunciado na mesma linha do número.", "",
+        "(A) a", "(B) b", "(C) c", "(D) d", "(E) e", "", "",
+        "QUESTÕES DISCURSIVAS DE 1 A 1", "1", "Explique o fenômeno descrito.",
+    ])])
+    assert segmentar(paginas) == []  # sem o modo, nenhum título é reconhecido
+    qs = segmentar(paginas, so_numero=True)
+    assert [(q.rotulo, q.tipo) for q in qs] == [("Q01", "objetiva"), ("Q02", "objetiva"), ("D1", "discursiva")]
+    assert "15" in qs[0].enunciado  # número solto no texto não abriu outra questão
+    assert qs[1].enunciado == "Enunciado na mesma linha do número."
+
+
+def test_alternativas_em_grade():
+    """Duas colunas de alternativas lidas linha a linha: A/D, B/E, C."""
+    paginas = numerar([pagina(1, [
+        "QUESTÃO 11", "Estão CORRETAS somente as afirmativas", "",
+        "A) I e II. D) II e IV.",
+        "B) I e III. E) III e IV.",
+        "C) I, III e IV.",
+    ])])
+    (q,) = segmentar(paginas)
+    assert q.alternativas == [
+        ("A", "I e II."), ("B", "I e III."), ("C", "I, III e IV."), ("D", "II e IV."), ("E", "III e IV."),
+    ]
+    assert q.enunciado == "Estão CORRETAS somente as afirmativas"
+
+
+def test_hifenizacao_desfeita_na_alternativa():
+    paginas = numerar([pagina(1, [
+        "QUESTÃO 12", "Enunciado.", "",
+        "(A) a garantia de uma alimentação rica em vitaminas e mi-", "nerais, que permite a recuperação.",
+        "(B) b", "(C) c", "(D) d", "(E) e",
+    ])])
+    (q,) = segmentar(paginas)
+    assert q.alternativas[0][1] == "a garantia de uma alimentação rica em vitaminas e minerais, que permite a recuperação."
+
+
+def test_questionario_sem_titulo_no_fim_do_caderno():
+    """Quando o título do questionário é imagem, a numeração que recomeça no fim denuncia."""
+    corpo = lambda n: [f"QUESTÃO {n:02d}", "Enunciado.", "", "(A) a", "(B) b", "(C) c", "(D) d", "(E) e"]  # noqa: E731
+    paginas = numerar([pagina(i, corpo(i)) for i in range(1, 7)] + [
+        pagina(7, ["QUESTÃO 01", "Qual o grau de dificuldade?", "(A) a", "(B) b", "(C) c", "(D) d", "(E) e",
+                   "QUESTÃO 02", "Outra pergunta de percepção", "(A) a", "(B) b", "(C) c", "(D) d", "(E) e"]),
+    ])
+    assert [q.rotulo for q in segmentar(paginas)] == ["Q01", "Q02", "Q03", "Q04", "Q05", "Q06"]

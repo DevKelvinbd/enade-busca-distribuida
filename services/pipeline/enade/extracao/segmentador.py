@@ -26,18 +26,23 @@ RE_QUESTAO = re.compile(
 )
 RE_DISCURSIVA_SO = re.compile(r"^DISCURSIVA\s+(?P<nd>\d{1,2})$", re.I)
 RE_FG = re.compile(r"^(?:\d+\s*)?(?:PARTE\s+\w+\s*-*\s*)?FORMACAO\s+GERAL\s*$", re.I)
-RE_CE = re.compile(r"^(?:\d+\s*)?(?:PARTE\s+\w+\s*-*\s*)?COMPONENTES?\s+ESPECIFICOS?\b.{0,70}$", re.I)
+RE_CE = re.compile(
+    r"^(?:\d+\s*)?(?:PARTE\s+\w+\s*-*\s*)?(?:COMPONENTES?\s+ESPECIFICOS?|FORMACAO\s+ESPECIFICA)\b.{0,70}$", re.I
+)
 RE_MODO_DISC = re.compile(r"^QUESTOES\s+DISCURSIVAS\b.{0,40}$", re.I)  # "... DE 1 A 3"
 RE_MODO_OBJ = re.compile(r"^QUESTOES\s+(?:DE\s+MULTIPLA\s+ESCOLHA|OBJETIVAS)\b.{0,40}$", re.I)
 RE_QUESTIONARIO = re.compile(r"^QUESTIONARIO\s+DE\s+PERCEPCAO|^PERCEPCAO\s+(?:SOBRE|D)A\s+PROVA", re.I)
 RE_CAPA = re.compile(r"LEIA COM ATENCAO|CARTAO-RESPOSTA|CADERNO DE RESPOSTAS|CHEFE DE SALA|FOLHA DE RESPOSTAS", re.I)
 RE_LIXO_FINAL = re.compile(
     r"^(AREA\s+LIVRE|RASCUNHO\b.*|ESPACO\s+PARA\s+RASCUNHO.*|\(?VALOR:?\s*[\d,]+\s*PONTOS?\)?"
-    r"|ENADE\s*-?\s*\d{4}.*|\d{1,2})$",
+    r"|ENADE\s*-?\s*\d{4}.*|\d{1,2}\s*\.?)$",
     re.I,
 )
 RE_ALT = re.compile(r"^\(?(?P<l>[A-E])(?P<p>\)|\.(?=\s)|\s*\)|(?=\s)|$)\s*(?P<resto>.*)$", re.S)
-RE_ITEM = re.compile(r"^(?:[IVX]{1,4}\s*[\.\-–)]|[a-e]\)|\d{1,2}\s*[\.\)])\s")
+# "I. ...", "II - ...", "a) ...", "1) ..." e também o estilo Cespe "III A contagem..."
+RE_ITEM = re.compile(
+    r"^(?:[IVX]{1,4}\s*[\.\-–)]|[a-e]\)|\d{1,2}\s*[\.\)])\s|^(?:I{1,3}|IV|VI{0,3}|IX|X)\s+(?=[A-ZÁÉÍÓÚÂÊÔa-zà-ú“\"])"
+)
 RE_COMANDO = re.compile(
     r"\b(assinale|avalie|analise|considerando|considere|com base|a partir d|a respeito d|acerca d|e correto|"
     r"esta correto|estao corretas?|conclui-se|nesse contexto|nessa situacao|nesse sentido|diante d|redija|"
@@ -91,11 +96,25 @@ def _norm(texto: str) -> str:
     return re.sub(r"\s+", " ", sem_acento(texto).replace("\t", " ")).strip().upper()
 
 
-def identificar_titulo(texto: str) -> tuple[str, int | None] | None:
-    """'QUESTÃO 9 – DISCURSIVA' -> ('discursiva', 9). None se a linha não é título."""
+RE_TITULO_OCR = re.compile(
+    r"^.{0,4}?QUEST\w{1,3}\s*(?P<d1>DISCURSIVA\s*)?(?P<n>[\dOIl]{1,2})\s*(?:-*\s*(?P<d2>DISCURSIVA))?\W{0,3}$", re.I
+)
+
+
+def identificar_titulo(texto: str, ocr: bool = False) -> tuple[str, int | None] | None:
+    """'QUESTÃO 9 – DISCURSIVA' -> ('discursiva', 9). None se a linha não é título.
+
+    ``ocr``: tolera o ruído típico do reconhecimento ("I|QUESTAO 02:").
+    """
     n = _norm(texto)
     if len(n) > 40:
         return None
+    if ocr:
+        m = RE_TITULO_OCR.match(n)
+        if m:
+            num = m.group("n").upper().replace("O", "0").replace("I", "1").replace("L", "1")
+            if num.isdigit() and int(num) >= 1:
+                return ("discursiva" if (m.group("d1") or m.group("d2")) else "objetiva", int(num))
     n = re.sub(r"[^A-Z0-9 .:()-]", "", n)
     m = RE_QUESTAO.match(n)
     if m:
@@ -109,7 +128,8 @@ def identificar_titulo(texto: str) -> tuple[str, int | None] | None:
 # 1) corte do fluxo em questões
 # --------------------------------------------------------------------------- #
 def segmentar(
-    paginas: list[Pagina], tabelas_md: dict | None = None, so_numero: bool = False
+    paginas: list[Pagina], tabelas_md: dict | None = None, so_numero: bool = False,
+    texto_antes_do_titulo: bool = True,
 ) -> list[QuestaoBruta]:
     """Corta o fluxo de linhas em questões.
 
@@ -117,6 +137,9 @@ def segmentar(
     é só o número ("8" ou "21."). Para não confundir com números soltos do
     texto, o número precisa ser o próximo da sequência; a faixa vem dos
     títulos de seção ("QUESTÕES DE MÚLTIPLA ESCOLHA de 8 a 34").
+
+    ``texto_antes_do_titulo``: o que sobra depois da última alternativa passa
+    a ser texto-base da questão seguinte (formato das provas de 2004–2006).
     """
     # "FORMAÇÃO GERAL" como cabeçalho corrente (2025): o componente é dado pela página
     def na_margem(l: Linha, p: Pagina) -> bool:
@@ -186,14 +209,28 @@ def segmentar(
                 modo_discursivo = False
                 atual, pendentes = None, []
                 continue
-            if l.cabecalho:
-                continue
-            tit = identificar_titulo(l.texto)
-            if tit is None and so_numero and marcador_visto:
-                m = re.fullmatch(r"(\d{1,2})\s*\.?", l.texto.strip())
+            tit = None
+            resto_titulo = ""
+            if so_numero and marcador_visto:
+                # "8", "21." ou "21. Uma pesquisa..." — só vale o próximo número da sequência
+                t = l.texto.strip()
+                m = re.fullmatch(r"(\d{1,2})\s*\.", t) or (None if l.cabecalho else re.fullmatch(r"(\d{1,2})", t))
+                if m is None and not l.cabecalho:
+                    m = re.match(r"(\d{1,2})\s*\.\s+(?=\S)", t)
                 tipo_n = "discursiva" if modo_discursivo else "objetiva"
+                if m is None and not l.cabecalho:
+                    # "3 Vilarejos que afundam...": número e texto na mesma linha, sem ponto;
+                    # só se for exatamente o próximo número e o texto começar com maiúscula
+                    m2 = re.match(r"(\d{1,2})\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕ“\"(])", t)
+                    if m2 and int(m2.group(1)) == prox[tipo_n] <= limite[tipo_n] and len(t) > 25:
+                        m = m2
                 if m and prox[tipo_n] <= int(m.group(1)) <= min(prox[tipo_n] + 2, limite[tipo_n]):
                     tit = ("objetiva", int(m.group(1)))  # vira discursiva abaixo, se for o caso
+                    resto_titulo = t[m.end():].strip()
+            if l.cabecalho and tit is None:
+                continue
+            if tit is None:
+                tit = identificar_titulo(l.texto, l.ocr)
             if tit is not None:
                 tipo, numero = tit
                 if tipo == "objetiva" and modo_discursivo:
@@ -202,8 +239,11 @@ def segmentar(
                     numero = 1 + sum(1 for q in questoes if q.tipo == "discursiva")
                 chave = (tipo, numero)
                 prox[tipo] = numero + 1
-                if tem_questionario and chave in vistos:
-                    # página do questionário de percepção: as "QUESTÃO 1..9" dele não são do exame
+                if chave in vistos and (
+                    tem_questionario or (tipo == "objetiva" and numero <= 2 and p.numero >= len(paginas) - 2)
+                ):
+                    # questionário de percepção (fim do caderno): as "QUESTÃO 1..9" dele não são
+                    # do exame. Vale também quando o título do questionário é uma imagem.
                     fim = True
                     break
                 comp = componente
@@ -216,6 +256,8 @@ def segmentar(
                 vistos[chave] = q.duplicada + 1
                 questoes.append(q)
                 atual, pendentes = q, []
+                if resto_titulo:  # o texto começa na mesma linha do número
+                    q.linhas.append(Linha(**{**l.__dict__, "texto": resto_titulo}))
                 continue
             if atual is not None:
                 atual.linhas.append(l)
@@ -225,7 +267,10 @@ def segmentar(
     # texto que sobra depois da última alternativa pertence à questão seguinte
     for i, q in enumerate(questoes):
         montar(q, tabelas_md)
-        if q.sobra and i + 1 < len(questoes) and not questoes[i + 1].linhas_pre:
+        # 2004–2006: o texto-base compartilhado ("Texto II – questões 2 e 3") vem antes do
+        # título da questão seguinte. Nas edições posteriores cada questão é autocontida e o
+        # que sobra depois da última alternativa é descartado.
+        if texto_antes_do_titulo and q.sobra and i + 1 < len(questoes) and not questoes[i + 1].linhas_pre:
             questoes[i + 1].linhas_pre = q.sobra
     return questoes
 
@@ -293,38 +338,49 @@ def _melhor_cadeia(linhas: list[Linha], letras: str) -> list[int] | None:
     return cadeia
 
 
-_RE_INLINE_PAR = re.compile(
-    r"\(A\)\s*(.+?)\s*\(B\)\s*(.+?)\s*\(C\)\s*(.+?)\s*\(D\)\s*(.+?)(?:\s*\(E\)\s*(.+))?$", re.S
-)
-_RE_INLINE_NUA = re.compile(r"^A\s+(.+?)\s+B\s+(.+?)\s+C\s+(.+?)\s+D\s+(.+?)(?:\s+E\s+(.+))?$", re.S)
+_RE_MARCA_PAR = re.compile(r"(?:^|(?<=\s))\(?([A-E])\)\s*")
+_RE_MARCA_NUA = re.compile(r"(?:^|(?<=\s))([A-E])\s+(?=\S)")
 
 
-def _alternativas_em_linha(linhas: list[Linha]) -> tuple[int, list[tuple[str, str]]] | None:
-    """Alternativas dispostas lado a lado: "(A) 10% (B) 20% (C) 40% (D) 50% (E) 80%".
+def _celulas(cauda: str, marcas: list[re.Match]) -> list[tuple[str, str]] | None:
+    """Se as marcas são A..E (ou A..D), uma vez cada, devolve [(letra, texto)] em ordem."""
+    letras = [m.group(1) for m in marcas]
+    if sorted(letras) not in (list("ABCDE"), list("ABCD")) or not marcas:
+        return None
+    cels = {}
+    for m, prox in zip(marcas, marcas[1:] + [None]):
+        cels[m.group(1)] = cauda[m.end(): prox.start() if prox else len(cauda)].strip()
+    if any(not t for t in cels.values()):
+        return None
+    return sorted(cels.items())
 
-    Devolve (índice da 1ª linha das alternativas, [(letra, texto)]).
+
+def _alternativas_em_linha(linhas: list[Linha]) -> tuple[int, list[tuple[str, str]], str] | None:
+    """Alternativas lado a lado ou em grade, fora da ordem de leitura linha a linha:
+
+        (A) 10% (B) 20% (C) 40% (D) 50% (E) 80%
+        A) I e II.     D) II e IV.
+        B) I e III.    E) III e IV.
+
+    Devolve (índice da 1ª linha das alternativas, [(letra, texto)], texto antes da 1ª marca).
     """
     for n in range(1, min(8, len(linhas)) + 1):
         ini = len(linhas) - n
         cauda = " ".join(l.texto.strip() for l in linhas[ini:])
-        m = _RE_INLINE_PAR.search(cauda)
-        if m and m.start() <= 2:
-            grupos = [g for g in m.groups() if g]
-        else:
-            m = _RE_INLINE_NUA.match(cauda)
-            grupos = [g for g in m.groups() if g] if m else []
+        marcas = list(_RE_MARCA_PAR.finditer(cauda))
+        cels = _celulas(cauda, marcas)
+        if cels and all(len(t) <= 200 for _l, t in cels):
+            antes = cauda[: marcas[0].start()].strip()
+            if not antes or n == 1:
+                return ini, cels, antes
+        marcas = list(_RE_MARCA_NUA.finditer(cauda))
+        cels = _celulas(cauda, marcas)
+        if cels and marcas[0].start() == 0:
             primeira = linhas[ini]
-            forte = primeira.marcador_forte or re.fullmatch(r"A", primeira.texto.strip()) is not None
-            # sem marcador forte só vale para respostas curtas ("A 0111 B 1011 ...")
-            if grupos and not forte and not all(len(g) <= 25 for g in grupos):
-                grupos = []
-        if len(grupos) >= 4 and all(len(g) <= 160 for g in grupos):
-            return ini, [("ABCDE"[k], g.strip()) for k, g in enumerate(grupos)]
-    # "(A)" no meio da última linha: enunciado e alternativas na mesma linha
-    if linhas:
-        m = _RE_INLINE_PAR.search(linhas[-1].texto)
-        if m and len([g for g in m.groups() if g]) >= 4:
-            return len(linhas) - 1, [("ABCDE"[k], g.strip()) for k, g in enumerate(m.groups()) if g]
+            forte = primeira.marcador_forte or re.fullmatch(r"[A-E]", primeira.texto.strip()) is not None
+            # sem marcador forte, letra solta só vale para respostas curtas ("A 0111 B 1011 ...")
+            if all(len(t) <= (160 if forte else 45) for _l, t in cels):
+                return ini, cels, ""
     return None
 
 
@@ -379,6 +435,14 @@ def _juntar(linhas: list[Linha]) -> str:
 
 def paragrafos(linhas: list[Linha], tabelas_md: dict | None = None) -> list[tuple[str, list[Linha]]]:
     """Agrupa linhas em parágrafos: (texto, linhas). Código vira bloco Markdown."""
+    # o vão que separa parágrafos depende do entrelinhamento da própria questão:
+    # há provas com linhas coladas e outras com espaço duplo
+    vaos = sorted(
+        b.y0 - a.y1 for a, b in zip(linhas, linhas[1:])
+        if a.pagina == b.pagina and a.coluna == b.coluna and abs(a.tamanho - b.tamanho) < 1.2
+        and -3 <= b.y0 - a.y1 <= 2.5 * max(a.altura, 8.0)
+    )
+    tipico = vaos[len(vaos) // 2] if len(vaos) >= 4 else None
     grupos: list[list[Linha]] = []
     for l in linhas:
         if not l.texto.strip():
@@ -397,8 +461,10 @@ def paragrafos(linhas: list[Linha], tabelas_md: dict | None = None) -> list[tupl
                 novo = True
             elif mesma:
                 salto = l.y0 - ant.y1
+                altura = max(ant.altura, 8.0)
+                limite = 0.55 * altura if tipico is None else max(tipico + 0.22 * altura, 1.8 * tipico + 1.0)
                 novo = (
-                    salto > 0.55 * max(ant.altura, 8.0)
+                    salto > limite
                     or abs(l.tamanho - ant.tamanho) >= 1.2
                     or bool(RE_ITEM.match(l.texto.lstrip()))
                     or (l.x0 > ant.x0 + 10 and re.search(r"[.!?:]\s*$", ant.texto) is not None
@@ -484,8 +550,10 @@ def montar(q: QuestaoBruta, tabelas_md: dict | None = None) -> None:
                 letra = "ABCDE"[k]
                 m = RE_ALT.match(bloco[0].texto.lstrip())
                 primeiro = m.group("resto") if m else bloco[0].texto
-                pars = paragrafos(bloco[1:], tabelas_md)
-                texto = " ".join([primeiro.strip()] + [t for t, _ in pars]).strip()
+                # a 1ª linha entra sem a letra, para a hifenização de fim de linha ser desfeita
+                sem_letra = Linha(**{**bloco[0].__dict__, "texto": primeiro.strip()})
+                pars = paragrafos([sem_letra] + bloco[1:], tabelas_md)
+                texto = " ".join(t for t, _ in pars).strip()
                 if bloco and bloco[0].mono:
                     texto = "```\n" + "\n".join([primeiro] + [b.texto for b in bloco[1:]]) + "\n```"
                 q.alternativas.append((letra, re.sub(r"[ \t]+", " ", texto) if not texto.startswith("```") else texto))
@@ -496,15 +564,13 @@ def montar(q: QuestaoBruta, tabelas_md: dict | None = None) -> None:
         else:
             em_linha = _alternativas_em_linha(linhas)
             if em_linha:
-                ini, alts = em_linha
+                ini, alts, antes = em_linha
                 q.alternativas = alts
                 for letra, _ in alts:
                     q.linhas_alt[letra] = linhas[ini:]
                 corpo = list(linhas[:ini])
-                m = _RE_INLINE_PAR.search(linhas[ini].texto)
-                if m and m.start() > 2:  # texto do enunciado antes do "(A)" na mesma linha
-                    resto = Linha(**{**linhas[ini].__dict__, "texto": linhas[ini].texto[: m.start()].strip()})
-                    corpo.append(resto)
+                if antes:  # texto do enunciado antes do "(A)" na mesma linha
+                    corpo.append(Linha(**{**linhas[ini].__dict__, "texto": antes}))
     else:
         # discursiva: corta a área de rascunho (linhas numeradas 1..15)
         for k, l in enumerate(linhas):

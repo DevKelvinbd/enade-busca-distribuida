@@ -62,13 +62,24 @@ def sortear(questoes: list[dict], n: int, seed: int) -> list[dict]:
     return sorted(escolhidas, key=lambda q: q["id"])
 
 
-def recortar_questao(caminho_pdf: Path, rotulo: str, destino: Path, ident: str, dpi: int = 80) -> list[str]:
+def recortar_questao(
+    caminho_pdf: Path, rotulo: str, destino: Path, ident: str, dpi: int = 80, ano: int = 2100
+) -> list[str]:
     """Renderiza a região da questão em cada página. Devolve os nomes dos PNGs."""
     doc = pymupdf.open(caminho_pdf)
     nomes: list[str] = []
     try:
         paginas = ler_documento(doc)
-        bruta = next((q for q in segmentar(paginas) if q.rotulo == rotulo), None)
+        brutas = segmentar(paginas, texto_antes_do_titulo=ano <= 2006)
+        if len(brutas) < 20:  # mesmo critério do pipeline para as provas com título só numérico
+            alternativa = segmentar(paginas, None, so_numero=True, texto_antes_do_titulo=ano <= 2006)
+            if len(alternativa) >= len(brutas) + 5:
+                brutas = alternativa
+        bruta = next((q for q in brutas if q.rotulo == rotulo), None)
+        if bruta is None:
+            # o pipeline pode ter trocado o tipo (Q -> D) com base no gabarito
+            numero = re.sub(r"\D", "", rotulo.split("-")[0])
+            bruta = next((q for q in brutas if str(q.numero) == numero and bool(q.duplicada) == ("-" in rotulo)), None)
         if bruta is None:
             return nomes
         por_pagina: dict[int, list] = defaultdict(list)
@@ -137,26 +148,42 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=60)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--dpi", type=int, default=80)
+    ap.add_argument("--csv", default="amostra.csv", help="nome do CSV de saída dentro de --saida")
+    ap.add_argument(
+        "--reusar", action="store_true",
+        help="mantém as questões (ids) do CSV existente em vez de sortear; serve para reavaliar a mesma "
+             "amostra depois de reprocessar o acervo",
+    )
     a = ap.parse_args()
 
     questoes = []
     for arq in sorted((a.dados / "processed").glob("*/*.jsonl")):
         questoes += [json.loads(l) for l in arq.read_text(encoding="utf-8").splitlines() if l.strip()]
-    amostra = sortear(questoes, a.n, a.seed)
+    arq_csv = a.saida / a.csv
+    if a.reusar and arq_csv.exists():
+        with arq_csv.open(encoding="utf-8", newline="") as f:
+            ids = [linha["id"] for linha in csv.DictReader(f)]
+        por_id = {q["id"]: q for q in questoes}
+        amostra = [por_id[i] for i in ids if i in por_id]
+        sumidas = [i for i in ids if i not in por_id]
+        if sumidas:
+            print("ids que não existem mais na extração atual:", ", ".join(sumidas))
+    else:
+        amostra = sortear(questoes, a.n, a.seed)
 
     destino = a.dados / "validacao"
     destino.mkdir(parents=True, exist_ok=True)
     a.saida.mkdir(parents=True, exist_ok=True)
     releituras: dict[str, dict] = {}
-    with (destino / "amostra.jsonl").open("w", encoding="utf-8") as f:
+    with (destino / arq_csv.with_suffix(".jsonl").name).open("w", encoding="utf-8") as f:
         for q in amostra:
             f.write(json.dumps(q, ensure_ascii=False, sort_keys=True) + "\n")
-    with (a.saida / "amostra.csv").open("w", encoding="utf-8", newline="") as f:
+    with arq_csv.open("w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=CAMPOS)
         w.writeheader()
         for i, q in enumerate(amostra, 1):
             pdf = a.dados / "raw" / str(q["ano"]) / q["origem"]["pdf"]
-            recortes = recortar_questao(pdf, q["rotulo"], destino, q["id"], a.dpi)
+            recortes = recortar_questao(pdf, q["rotulo"], destino, q["id"], a.dpi, q["ano"])
             go = q.get("gabarito_origem")
             if go and go["pdf"] not in releituras:
                 try:
@@ -171,7 +198,7 @@ def main() -> None:
                 "n_alternativas": len(q["alternativas"]), "n_midias": len(q["midias"]),
                 "recortes": ";".join(recortes),
             })
-    (destino / "gabarito_releitura.json").write_text(
+    (destino / f"gabarito_releitura_{arq_csv.stem}.json").write_text(
         json.dumps({k: {str(n): r for n, r in v.items()} for k, v in releituras.items()}, ensure_ascii=False, indent=1),
         encoding="utf-8",
     )

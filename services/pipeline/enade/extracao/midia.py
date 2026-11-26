@@ -73,6 +73,14 @@ def tabelas_da_pagina(page: pymupdf.Page, pagina: Pagina) -> list[Tabela]:
                     dentro.sort(key=lambda s: (round(s.y0 / 3), s.x0))
                     cels.append(_celula(" ".join(s.texto for s in dentro)))
                 linhas_md.append(cels)
+            cheias = [c for r in linhas_md for c in r if c]
+            x0, y0, x1, y1 = tab.bbox
+            if (
+                (x1 - x0) * (y1 - y0) > 0.5 * page.rect.get_area()
+                or (cheias and max(len(c) for c in cheias) > 300)
+                or (cheias and sum(len(c) for c in cheias) / len(cheias) > 120)
+            ):
+                continue  # moldura da página ou caixas de texto corrido tomadas por tabela
             preenchidas = sum(1 for r in linhas_md for c in r if c)
             if preenchidas < 4 or sum(1 for r in linhas_md if sum(1 for c in r if c) >= 2) < 2:
                 continue  # moldura em volta de texto, não tabela de dados
@@ -133,7 +141,16 @@ def figuras_da_pagina(page: pymupdf.Page, pagina: Pagina, tabelas: list[Tabela])
 
     vetoriais: list[pymupdf.Rect] = []
     try:
-        desenhos = page.get_drawings()
+        larg, alt = page.rect.width, page.rect.height
+        # fora o "mobiliário" da página: fios de cabeçalho/rodapé, moldura, fio entre colunas
+        desenhos = [
+            d for d in page.get_drawings()
+            if not (d["rect"].width > 0.5 * larg and d["rect"].height < 4)
+            and not (d["rect"].height > 0.5 * alt and d["rect"].width < 4)
+            and not (d["rect"].width > 0.85 * larg and d["rect"].height > 0.6 * alt)
+            and not (d["rect"].y1 < 0.10 * alt or d["rect"].y0 > 0.92 * alt)
+        ]
+        livres = [l for l in pagina.linhas if re.fullmatch(r"(?i)[áa]rea\s+livre", l.texto.strip())]
         if 4 <= len(desenhos) <= 6000:
             for c in page.cluster_drawings(drawings=desenhos, x_tolerance=4, y_tolerance=4):
                 c = pymupdf.Rect(c) & page.rect
@@ -144,13 +161,15 @@ def figuras_da_pagina(page: pymupdf.Page, pagina: Pagina, tabelas: list[Tabela])
                 curvas = any(it[0] == "c" for d in dentro for it in d["items"])
                 if n_itens < 6 and not curvas:
                     continue  # moldura de caixa de texto, sublinhado, fundo cinza
+                if any(l.y0 - 6 <= c.y0 <= l.y1 + 45 for l in livres):
+                    continue  # hachura da "Área livre"
                 if any(
                     (c & pymupdf.Rect(t.bbox)).get_area() > 0.5 * c.get_area() for t in tabelas
                 ):
                     continue  # é uma tabela (já convertida para Markdown)
                 # área de rascunho: linhas numeradas 1..15
                 txt = [l for l in pagina.linhas if c.contains(pymupdf.Point((l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2))]
-                if txt and sum(1 for l in txt if re.fullmatch(r"\d{1,2}", l.texto.strip())) >= 0.7 * len(txt) and len(txt) >= 5:
+                if txt and sum(1 for l in txt if re.fullmatch(r"\d{1,2}\s*\.?", l.texto.strip())) >= 0.7 * len(txt) and len(txt) >= 5:
                     continue
                 # caixa com texto corrido dentro não é figura
                 chars = sum(len(l.texto) for l in txt)
@@ -227,20 +246,21 @@ _RE_OPERADOR = re.compile(r"[=<>+*/^]")
 
 
 def parece_formula(linha: Linha) -> bool:
+    """Linha que é (quase) só expressão matemática — frase com um símbolo no meio não conta."""
     t = linha.texto.strip()
-    if not t or len(t) > 140 or linha.mono:
+    if not t or len(t) > 90 or linha.mono:
         return False
     n_mat = sum(1 for c in t if c in _MATEMATICOS or c in _SOBRE or c in _SUB)
     n_op = len(_RE_OPERADOR.findall(t))
     palavras = len(re.findall(r"[A-Za-zÀ-ú]{4,}", t))
-    if n_mat >= 2 and palavras <= 6:
+    if n_mat >= 2 and palavras <= 2:
         return True
-    if n_mat >= 1 and n_op >= 1 and palavras <= 3:
+    if n_mat >= 1 and n_op >= 1 and palavras <= 1:
         return True
-    if linha.math and n_op >= 1 and palavras <= 2 and len(t) >= 3:
+    if linha.math and n_op >= 1 and palavras <= 1 and len(t) >= 3:
         return True
     # expressão algébrica curta: "f(x) = 2x + 3"
-    return bool(n_op >= 2 and palavras <= 1 and re.search(r"[A-Za-z]\s*=\s*[-\dA-Za-z(]", t) and len(t) <= 60)
+    return bool(n_op >= 2 and palavras == 0 and re.search(r"[A-Za-z]\s*=\s*[-\dA-Za-z(]", t) and len(t) <= 60)
 
 
 def para_latex(texto: str) -> str:

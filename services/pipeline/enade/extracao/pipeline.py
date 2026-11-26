@@ -32,7 +32,7 @@ from . import midia as md
 from .areas import area_do_curso
 from .gabarito import Gabarito, ler_gabarito, ler_padrao_resposta
 from .segmentador import QuestaoBruta, montar, segmentar
-from .texto import Linha, Pagina, ler_documento
+from .texto import Linha, Pagina, _ocr_idioma, ler_documento
 
 VERSAO_EXTRATOR = "1.0.0"
 MAX_MIDIAS = 8
@@ -109,14 +109,54 @@ def _dono_da_figura(fig: md.Figura, pagina: Pagina, todas: list[Linha], dono: di
 # --------------------------------------------------------------------------- #
 # um PDF
 # --------------------------------------------------------------------------- #
-def _componente(q: QuestaoBruta, curso: str, total_objetivas: int) -> str:
+def _componente(q: QuestaoBruta, curso: str, sem_marca_ce: bool) -> str:
     if curso == "Formação Geral":
         return "FG"
-    if q.componente:
+    # sem_marca_ce: o título "COMPONENTE ESPECÍFICO" não está no texto do PDF (é imagem);
+    # vale então a estrutura fixa do exame: 8 objetivas + 2 discursivas de Formação Geral
+    if q.componente and not sem_marca_ce:
         return q.componente
     if q.tipo == "objetiva":
         return "FG" if q.numero <= 8 else "CE"
     return "FG" if q.numero <= 2 or q.numero in (9, 10) else "CE"
+
+
+_RE_VALOR = re.compile(r"(?i)valor\s*:?\s*[\d,]+\s*pontos?|\bdiscursiv")
+
+
+def mapa_de_numeracao(gab: Gabarito, brutas: list[QuestaoBruta]) -> dict[int, int]:
+    """Número da questão na prova -> número no gabarito, quando as numerações divergem.
+
+    Em 2005 (Cesgranrio) a prova numera as objetivas de forma contínua (1–7 de
+    Formação Geral, 8 em diante no componente específico), mas o gabarito
+    reserva os números 8–10 para as discursivas e continua em 11. Sem este
+    ajuste a letra ficaria deslocada três posições.
+
+    Regra: se a prova e o gabarito têm a mesma quantidade de objetivas e os
+    números não coincidem, vale a correspondência pela ordem. Se a quantidade
+    difere (alguma questão não foi segmentada), só se aceita um deslocamento
+    constante a partir da primeira lacuna do gabarito que alinhe o último número.
+    """
+    g = sorted(set(gab.respostas) | gab.anuladas)
+    e = sorted({
+        q.numero for q in brutas
+        if q.tipo == "objetiva" and not q.duplicada
+        and not (not q.alternativas and _RE_VALOR.search(" ".join(l.texto for l in q.linhas)))
+    })
+    if not g or not e or g == e or set(e) <= set(g):
+        return {}
+    if len(g) == len(e):
+        return {n: m for n, m in zip(e, g) if n != m}
+    lacuna = next((n for n in range(g[0], g[-1]) if n not in g), None)
+    if lacuna is None:
+        return {}
+    fim = lacuna
+    while fim + 1 not in g:
+        fim += 1
+    d = fim - lacuna + 1
+    if any(lacuna <= n <= fim for n in e) and g[-1] - e[-1] == d:
+        return {n: n + d for n in e if n >= lacuna}
+    return {}
 
 
 def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
@@ -152,10 +192,11 @@ def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
             md.marcar_rotulos_de_figura(p, figs)
             figuras_pag[p.numero] = figs
 
-        brutas = segmentar(paginas, tabelas_md)
+        compartilhado = ano <= 2006
+        brutas = segmentar(paginas, tabelas_md, texto_antes_do_titulo=compartilhado)
         if len(brutas) < 20:
             # 2004–2005: título da questão é só o número
-            alternativa = segmentar(paginas, tabelas_md, so_numero=True)
+            alternativa = segmentar(paginas, tabelas_md, so_numero=True, texto_antes_do_titulo=compartilhado)
             if len(alternativa) >= len(brutas) + 5:
                 brutas = alternativa
         est["paginas_ocr"] = sum(1 for p in paginas if p.ocr)
@@ -184,10 +225,14 @@ def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
             except Exception as e:  # noqa: BLE001
                 est["erros"].append(f"padrão de resposta: {e}")
         mapa = ctx["mapas"].get((ano, slug)) or {}
-        objetos_diretriz = ctx["diretrizes"].objetos_do_curso(ano, curso) if ctx.get("diretrizes") else []
+        objetos_diretriz = (
+            ctx["diretrizes"].objetos_do_curso(ano, curso, prova.get("grau")) if ctx.get("diretrizes") else []
+        )
 
         if gab is not None:
             est["esperadas_objetivas"] = gab.total + (gab_fg.total if gab_fg else 0)
+        renumera = mapa_de_numeracao(gab, brutas) if gab is not None and ano <= 2008 else {}
+        est["numeracao_ajustada"] = len(renumera)
 
         # ---- figuras -> questão
         todas = [l for p in paginas for l in p.linhas]
@@ -200,18 +245,30 @@ def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
                     figs_q.setdefault(d[0], []).append((f, d[1]))
 
         sha = prova.get("sha256") or _sha256(caminho)
+        idioma_ocr = _ocr_idioma() or "x"
         carimbo = ctx["carimbo"]
         n_disc_novas = sum(1 for q in brutas if q.tipo == "discursiva")
-        total_obj = sum(1 for q in brutas if q.tipo == "objetiva")
+        sem_marca_ce = len(brutas) > 12 and all(q.componente in (None, "FG") for q in brutas)
         achadas_gab: set[int] = set()
 
         for i, q in enumerate(brutas):
             try:
+                ngab = renumera.get(q.numero, q.numero)  # número da questão no gabarito
                 # 2006–2008: o gabarito marca "Discursiva" em questões com título comum
-                if q.tipo == "objetiva" and not q.alternativas and gab and q.numero in gab.discursivas:
+                if q.tipo == "objetiva" and not q.alternativas and gab and ngab in gab.discursivas:
                     q.tipo = "discursiva"
                     montar(q, tabelas_md)
-                componente = _componente(q, curso, total_obj)
+                # 2004–2009 (Cespe): discursivas numeradas na mesma sequência e ausentes do
+                # gabarito. Sem alternativas, fora do gabarito e com "valor: N pontos" = discursiva.
+                elif (
+                    q.tipo == "objetiva" and not q.alternativas and not q.duplicada and gab is not None
+                    and gab.total >= 20 and ngab not in gab.respostas and ngab not in gab.anuladas
+                    and not (gab_fg and (q.numero in gab_fg.respostas or q.numero in gab_fg.anuladas))
+                    and _RE_VALOR.search(" ".join(l.texto for l in q.linhas))
+                ):
+                    q.tipo = "discursiva"
+                    montar(q, tabelas_md)
+                componente = _componente(q, curso, sem_marca_ce)
                 pag_ini, pag_fim = q.paginas
 
                 letra = None
@@ -219,19 +276,20 @@ def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
                 gab_origem = None
                 if q.tipo == "objetiva" and not q.duplicada:
                     fonte, fonte_doc = gab, gab_doc
+                    num = ngab
                     if gab_fg is not None and componente == "FG" and (
-                        gab is None or (q.numero not in gab.respostas and q.numero not in gab.anuladas)
+                        gab is None or (ngab not in gab.respostas and ngab not in gab.anuladas)
                     ):
-                        fonte, fonte_doc = gab_fg, gab_fg_doc
+                        fonte, fonte_doc, num = gab_fg, gab_fg_doc, q.numero
                     if fonte is not None:
-                        if q.numero in fonte.anuladas:
+                        if num in fonte.anuladas:
                             anulada = True
-                        elif q.numero in fonte.respostas:
-                            letra = fonte.respostas[q.numero]
+                        elif num in fonte.respostas:
+                            letra = fonte.respostas[num]
                         if anulada or letra:
                             achadas_gab.add(q.numero)
                             gab_origem = OrigemGabarito(
-                                pdf=fonte_doc["arquivo"], url=fonte_doc["url"], pagina=fonte.paginas.get(q.numero, 1)
+                                pdf=fonte_doc["arquivo"], url=fonte_doc["url"], pagina=fonte.paginas.get(num, 1)
                             )
                     if not letra and not anulada and mapa.get(q.numero, {}).get("gabarito") in list("ABCDE"):
                         letra = mapa[q.numero]["gabarito"]
@@ -338,7 +396,10 @@ def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
                     hash_conteudo=hash_conteudo(tudo),
                     origem=Origem(pdf=prova["arquivo"], url=prova["url"], sha256=sha,
                                   pagina_inicial=pag_ini, pagina_final=pag_fim),
-                    gabarito_origem=gab_origem, extrator_versao=VERSAO_EXTRATOR, extraido_em=carimbo,
+                    gabarito_origem=gab_origem,
+                    # questão lida por OCR fica identificada (texto menos confiável)
+                    extrator_versao=VERSAO_EXTRATOR + (f"+ocr-{idioma_ocr}" if any(l.ocr for l in linhas_q) else ""),
+                    extraido_em=carimbo,
                 )
                 saida.append(json.loads(questao.model_dump_json()))
                 est["extraidas"] += 1
@@ -346,6 +407,7 @@ def extrair_prova(prova: dict, ctx: dict) -> tuple[list[dict], dict]:
                 est["anuladas"] += int(anulada)
                 est["com_gabarito"] += int(bool(letra))
                 est["duplicadas"] += int(bool(q.duplicada))
+                est["por_ocr"] = est.get("por_ocr", 0) + int(any(l.ocr for l in linhas_q))
                 est["objetivas_sem_alternativas"] += int(q.tipo == "objetiva" and not alternativas)
                 est["com_midia"] += int(bool(midias))
                 est["imagens"] += sum(1 for m in midias if m.tipo == "imagem")
@@ -376,6 +438,9 @@ def _trabalho(args: tuple[dict, dict]) -> dict:
             for q in questoes:
                 f.write(json.dumps(q, ensure_ascii=False, sort_keys=True) + "\n")
         tmp.replace(destino)
+        # estatística por PDF ao lado do JSONL: o relatório geral é sempre refeito a
+        # partir do que está em disco, mesmo em execuções parciais (--anos/--cursos)
+        destino.with_suffix(".stats.json").write_text(json.dumps(est, ensure_ascii=False), encoding="utf-8")
         return est
     except Exception as e:  # noqa: BLE001 - um PDF ruim não derruba o lote
         return {
@@ -474,9 +539,29 @@ def extrair_lote(
             futuros = [ex.submit(_trabalho, (p, ctx)) for p in provas]
             for f in as_completed(futuros):
                 estat.append(f.result())
+    seg = round(time.time() - t0, 1)
+    desta = {
+        "pdfs": len(estat), "questoes": sum(e.get("extraidas", 0) for e in estat), "segundos": seg,
+        "workers": workers, "falhas": [e["pdf"] for e in estat if e.get("falhou")],
+    }
+    desta["questoes_por_segundo"] = round(desta["questoes"] / seg, 1) if seg else None
+    falhas = {e["pdf"]: e for e in estat if e.get("falhou")}
+    # a vazão (RNF02) é a da última execução completa; execuções parciais não a sobrescrevem
+    arq_completa = raiz / "processed" / "_execucao_completa.json"
+    if not anos and not cursos:
+        arq_completa.parent.mkdir(parents=True, exist_ok=True)
+        arq_completa.write_text(json.dumps({**desta, "em": ctx["carimbo"]}, ensure_ascii=False), encoding="utf-8")
+    completa = json.loads(arq_completa.read_text(encoding="utf-8")) if arq_completa.exists() else None
+    # relatório = tudo o que está extraído em disco (não só esta execução)
+    estat = []
+    for arq in sorted((raiz / "processed").glob("*/*.stats.json")):
+        try:
+            estat.append(json.loads(arq.read_text(encoding="utf-8")))
+        except Exception:  # noqa: BLE001
+            continue
+    estat += [e for pdf, e in falhas.items() if pdf not in {x["pdf"] for x in estat}]
     estat.sort(key=lambda e: (e["ano"], e["curso_slug"]))
     total = sum(e.get("extraidas", 0) for e in estat)
-    seg = round(time.time() - t0, 1)
     por_ano: dict[int, dict] = {}
     for e in estat:
         a = por_ano.setdefault(e["ano"], {"pdfs": 0, "questoes": 0, "objetivas": 0, "discursivas": 0, "anuladas": 0,
@@ -491,9 +576,22 @@ def extrair_lote(
     relatorio = {
         "gerado_em": ctx["carimbo"], "extrator_versao": VERSAO_EXTRATOR, "workers": workers,
         "llm": {"ativo": ctx["llm"], "modelo": llm.modelo() if ctx["llm"] else None},
-        "pdfs": len(estat), "questoes": total, "segundos": seg,
-        "questoes_por_segundo": round(total / seg, 1) if seg else None,
-        "segundos_cpu": round(sum(e.get("segundos", 0) for e in estat), 1),
+        "pdfs": len(estat), "questoes": total,
+        "segundos_de_processamento": round(sum(e.get("segundos", 0) for e in estat), 1),
+        "ultima_execucao": desta,
+        "execucao_completa": completa,
+        "paginas": sum(e.get("paginas", 0) for e in estat),
+        "paginas_com_ocr": sum(e.get("paginas_ocr", 0) for e in estat),
+        "questoes_com_ocr": sum(e.get("por_ocr", 0) for e in estat),
+        "objetivas": sum(e.get("objetivas", 0) for e in estat),
+        "discursivas": sum(e.get("discursivas", 0) for e in estat),
+        "anuladas": sum(e.get("anuladas", 0) for e in estat),
+        "objetivas_com_gabarito": sum(e.get("com_gabarito", 0) for e in estat),
+        "objetivas_sem_alternativas": sum(e.get("objetivas_sem_alternativas", 0) for e in estat),
+        "questoes_com_midia": sum(e.get("com_midia", 0) for e in estat),
+        "imagens": sum(e.get("imagens", 0) for e in estat),
+        "tabelas": sum(e.get("tabelas", 0) for e in estat),
+        "formulas": sum(e.get("formulas", 0) for e in estat),
         "objetivas_esperadas_pelo_gabarito": esperadas,
         "objetivas_do_gabarito_encontradas": achadas,
         "cobertura_do_gabarito": round(achadas / esperadas, 4) if esperadas else None,

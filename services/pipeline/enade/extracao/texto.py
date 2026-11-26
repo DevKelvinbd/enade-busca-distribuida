@@ -54,6 +54,7 @@ class Seg:
     math: bool = False
     pi_inicial: bool = False  # começa com glifo de fonte de símbolos (bolinha da alternativa)
     letra_isolada: bool = False  # 1º span é só uma letra A–E em fonte diferente do resto
+    ocr: bool = False
     brutos: list = field(default_factory=list)  # (texto, tamanho, flags, y_origem) por span
 
 
@@ -75,6 +76,7 @@ class Linha:
     coluna: int = 0
     cabecalho: bool = False  # cabeçalho/rodapé repetido: não entra no conteúdo
     em_tabela: int = -1  # índice da tabela da página que contém a linha
+    ocr: bool = False  # texto reconhecido por OCR (página escaneada ou fonte sem Unicode)
     ordem: int = 0
 
     @property
@@ -117,23 +119,43 @@ def _decodificar_glifos(d: dict, ruins: dict | None) -> None:
 
 
 def _texto_span(span: dict, ruins: dict | None, fonte: str) -> str:
-    """Texto do span sem o espaço sintético das ligaduras.
+    """Texto do span sem o espaço sintético das ligaduras e com os espaços que faltam.
 
     Numa ligadura ("ti", "fi") o segundo caractere tem largura zero e o MuPDF
     acrescenta um espaço cuja origem fica *antes* dele. Espaço real nunca
     começa à esquerda do caractere anterior.
+
+    Em linhas justificadas muito apertadas o PDF não traz o caractere de
+    espaço e o vão entre palavras é pequeno demais para o MuPDF notar
+    ("suabolsaháumacartela"). Se a linha quase não tem espaços, eles são
+    recolocados onde há vão entre letras.
     """
-    partes: list[str] = []
+    chars = []
     ant = None
     for c in span["chars"]:
         ch = c["c"]
-        if ch == " " and ant is not None and c["bbox"][0] < ant["bbox"][0] - 0.3:
-            continue
         if not ch:
             continue
-        partes.append(ch)
+        if ch == " " and ant is not None and c["bbox"][0] < ant["bbox"][0] - 0.3:
+            continue
+        chars.append(c)
         ant = c
-    return "".join(partes)
+    texto = "".join(c["c"] for c in chars)
+    if len(texto) >= 12 and texto.count(" ") < 0.04 * len(texto) and not any(
+        m in fonte.lower() for m in _FONTES_MONO
+    ):
+        limiar = max(0.7, 0.09 * span["size"])
+        partes = []
+        for i, c in enumerate(chars):
+            if i and c["c"] != " " and chars[i - 1]["c"] != " " and c["bbox"][0] - chars[i - 1]["bbox"][2] >= limiar:
+                partes.append(" ")
+            partes.append(c["c"])
+        com_espacos = "".join(partes)
+        # só troca se o resultado parece texto (palavras de tamanho razoável)
+        palavras = com_espacos.split()
+        if len(palavras) >= 2 and max(len(w) for w in palavras) <= 28:
+            texto = com_espacos
+    return texto
 
 
 def _seg_de_linha(linha: dict, pagina: int, ruins: dict | None = None) -> Seg | None:
@@ -195,7 +217,7 @@ def _seg_de_linha(linha: dict, pagina: int, ruins: dict | None = None) -> Seg | 
     )
     texto_limpo = texto if mono else re.sub(r"[ \t]+", " ", texto)
     return Seg(pagina, x0, y0, x1, y1, texto_limpo.rstrip() if mono else texto_limpo.strip(), tamanho,
-               negrito, mono, math, pi, isolada, brutos)
+               negrito=negrito, mono=mono, math=math, pi_inicial=pi, letra_isolada=isolada, brutos=brutos)
 
 
 def _chars_uteis(linha: dict):
@@ -230,6 +252,9 @@ def _inicios(linha: dict) -> list[float]:
     return [a for a, _b in _trechos(linha)]
 
 
+JANELA_CALHA = 30
+
+
 def detectar_calha(linhas: list[dict], largura: float) -> float | None:
     """Margem esquerda da coluna direita, se a página tem duas colunas.
 
@@ -257,16 +282,18 @@ def detectar_calha(linhas: list[dict], largura: float) -> float | None:
     for x in range(int(0.28 * largura), int(0.72 * largura)):
         if hist[x] < 2:
             continue
-        n = sum(hist[x + k] for k in range(0, 7))
+        # apoio = linhas que começam na margem ou até 30 pt depois dela (recuo de
+        # parágrafo, verso de poema, texto da alternativa depois da letra)
+        n = sum(hist[x + k] for k in range(0, JANELA_CALHA + 1))
         if n >= max(5, 0.08 * len(linhas)):
             cand.append((x, n))
     if not cand:
         return None
     melhor = max(n for _x, n in cand)
     for g, n in cand:  # da esquerda para a direita: recuos formam picos depois da margem
-        if n < 0.2 * melhor:
+        if n < 0.4 * melhor:
             continue
-        ys = sorted(y for a, y in inicios_y if g - 0.5 <= a <= g + 6.5)
+        ys = sorted(y for a, y in inicios_y if g - 0.5 <= a <= g + JANELA_CALHA + 0.5)
         if not ys:
             continue
         # zona de colunas = grupos de linhas vizinhas (uma palavra solta que começa
@@ -289,7 +316,7 @@ def detectar_calha(linhas: list[dict], largura: float) -> float | None:
             esq = [(a, b) for a, b in cs if b <= g + 1]
             dire = [(a, b) for a, b in cs if a >= g - 0.5]
             # linha de texto de verdade começando na margem da coluna direita
-            if dire and min(a for a, _b in dire) <= g + 6.5 and max(b for _a, b in dire) - g > 0.18 * largura:
+            if dire and min(a for a, _b in dire) <= g + JANELA_CALHA and max(b for _a, b in dire) - g > 0.18 * largura:
                 direita += 1
             atravessa = any(a < g - 0.5 and b > g + 1 for a, b in cs)
             if esq and dire and min(a for a, _b in dire) - max(b for _a, b in esq) < 0.45 * tam:
@@ -307,14 +334,20 @@ def _cortar_na_calha(linha: dict, calha: float | None) -> list[dict]:
     """Divide em duas a linha do MuPDF que junta texto das duas colunas."""
     if calha is None:
         return [linha]
-    ini = _inicios(linha)
-    if len(ini) < 2 or not any(abs(x - calha) <= 1.6 for x in ini[1:]):
+    ts = _trechos(linha)
+    corte = None
+    for (a0, b0), (a1, _b1) in zip(ts, ts[1:]):
+        # vão que contém a calha: o trecho anterior termina antes dela e o seguinte começa depois
+        if b0 <= calha + 1.0 and a1 >= calha - 1.6:
+            corte = a1 - 0.1
+            break
+    if corte is None:
         return [linha]
     partes = []
     for lado in (0, 1):
         spans = []
         for span in linha["spans"]:
-            chars = [c for c in span["chars"] if (c["bbox"][0] >= calha - 1.6) == bool(lado)]
+            chars = [c for c in span["chars"] if (c["bbox"][0] >= corte) == bool(lado)]
             if chars:
                 spans.append({**span, "chars": chars})
         if spans:
@@ -340,6 +373,14 @@ def _segs_da_pagina(page: pymupdf.Page, numero: int) -> tuple[list[Seg], float |
             if s is not None:
                 segs.append(s)
     ocr = _corrigir_sem_unicode(page, segs) if any("\ufffd" in s.texto for s in segs) else False
+    if sum(len(s.texto) for s in segs) < 80 and page.get_images() and (
+        _ocr_idioma() == "por" or os.environ.get("ENADE_OCR") == "forcar"
+    ):
+        # página escaneada (sem camada de texto). Só com o modelo de português: com o
+        # de inglês os acentos se perdem e quase nenhum título de questão é reconhecido.
+        por_ocr = _segs_por_ocr(page, numero)
+        if sum(len(s.texto) for s in por_ocr) > 200:
+            segs, ocr = por_ocr, True
     return segs, calha, ocr
 
 
@@ -349,7 +390,7 @@ def _segs_da_pagina(page: pymupdf.Page, numero: int) -> tuple[list[Seg], float |
 @lru_cache(maxsize=1)
 def _ocr_idioma() -> str | None:
     """Idioma do Tesseract a usar, ou None se o OCR não está disponível/ativado."""
-    if os.environ.get("ENADE_OCR", "1") == "0" or not shutil.which("tesseract"):
+    if os.environ.get("ENADE_OCR", "1") == "0" or not shutil.which("tesseract"):  # "forcar" = OCR mesmo sem "por"
         return None
     try:
         r = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=20)
@@ -368,7 +409,8 @@ def _ocr_palavras(page: pymupdf.Page, dpi: int = 200) -> list[tuple[float, float
         png = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY, alpha=False).tobytes("png")
         r = subprocess.run(
             ["tesseract", "stdin", "stdout", "-l", idioma, "--psm", "3", "tsv"],
-            input=png, capture_output=True, timeout=120,
+            input=png, capture_output=True, timeout=180,
+            env={**os.environ, "OMP_THREAD_LIMIT": "1"},  # o paralelismo já é por PDF
         )
     except Exception:  # noqa: BLE001
         return []
@@ -386,6 +428,34 @@ def _ocr_palavras(page: pymupdf.Page, dpi: int = 200) -> list[tuple[float, float
             continue
         palavras.append((x * k, y * k, (x + w) * k, (y + h) * k, c[11].strip()))
     return palavras
+
+
+def _segs_por_ocr(page: pymupdf.Page, numero: int) -> list[Seg]:
+    """Página escaneada (sem camada de texto): as linhas vêm inteiras do OCR."""
+    palavras = _ocr_palavras(page)
+    if not palavras:
+        return []
+    palavras.sort(key=lambda w: ((w[1] + w[3]) / 2, w[0]))
+    linhas: list[list] = []
+    for w in palavras:
+        cy, alt = (w[1] + w[3]) / 2, w[3] - w[1]
+        posto = False
+        for ln in reversed(linhas[-8:]):
+            ly0, ly1 = min(x[1] for x in ln), max(x[3] for x in ln)
+            perto = min(abs(w[0] - x[2]) for x in ln) <= 2.5 * max(alt, 8.0)
+            if abs(cy - (ly0 + ly1) / 2) <= 0.4 * max(ly1 - ly0, alt, 6.0) and perto:
+                ln.append(w)
+                posto = True
+                break
+        if not posto:
+            linhas.append([w])
+    segs = []
+    for ln in linhas:
+        ln.sort(key=lambda w: w[0])
+        y0, y1 = min(w[1] for w in ln), max(w[3] for w in ln)
+        segs.append(Seg(numero, min(w[0] for w in ln), y0, max(w[2] for w in ln), y1,
+                        " ".join(w[4] for w in ln), round(min(max((y1 - y0) * 0.95, 7.0), 14.0), 1), ocr=True))
+    return segs
 
 
 def _corrigir_sem_unicode(page: pymupdf.Page, segs: list[Seg]) -> bool:
@@ -406,6 +476,7 @@ def _corrigir_sem_unicode(page: pymupdf.Page, segs: list[Seg]) -> bool:
             if dentro:
                 dentro.sort(key=lambda w: w[0])
                 s.texto = " ".join(w[4] for w in dentro)
+                s.ocr = True
                 usou = True
     for s in segs:
         if "\ufffd" in s.texto:
@@ -497,6 +568,7 @@ def _juntar_em_linhas(segs: list[Seg], classes: list[int]) -> list[Linha]:
                 math=any(x.math for x in g),
                 marcador_forte=forte,
                 coluna=c,
+                ocr=any(x.ocr for x in g),
             )
         )
     return linhas

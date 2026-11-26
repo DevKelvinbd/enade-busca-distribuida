@@ -1,0 +1,61 @@
+n,id,enunciado_ok,alternativas_ok,gabarito_ok,tipo_componente_ok,midia_ok,divisao_base_enunciado_ok,ruido,observacao
+1,2004-agronomia-q06,1,1,1,1,1,1,0,
+2,2004-educacao-fisica-q02,1,1,1,1,1,1,0,charge recortada como imagem; o título dela não está no texto
+3,2004-medicina-veterinaria-q23,1,1,1,1,1,1,0,
+4,2005-engenharia-grupo-ii-q10,0,1,1,1,1,1,1,citação bibliográfica da questão anterior entrou no início do texto-base; o PDF de gabarito não traz a questão 10 (gabarito vazio é fiel à fonte)
+5,2005-engenharia-grupo-ii-q41,0,0,1,1,1,0,0,alternativas são frações (fórmulas) e saíram embaralhadas; enunciado ficou com fragmentos de fórmula
+6,2005-pedagogia-q23,1,1,1,1,1,1,0,
+7,2006-biblioteconomia-q21,1,1,1,1,1,0,0,texto completo e tabela em Markdown; comando e itens I–IV ficaram no texto-base
+8,2006-biomedicina-q19,1,1,1,1,1,1,0,
+9,2006-ciencias-economicas-q26,1,1,1,1,1,1,1,rótulos do gráfico (A B C D e eixos) misturados ao texto-base; alternativas em grade lidas corretamente
+10,2007-agronomia-q29,1,1,1,1,1,1,0,
+11,2007-educacao-fisica-q16,1,1,1,1,1,1,0,anulada no gabarito e sinalizada; itens I–IV agora no enunciado
+12,2007-tecnologia-em-agroindustria-q31,1,1,1,1,1,1,0,itens I–V agora no enunciado
+13,2008-ciencias-biologicas-q17,1,1,1,1,1,1,0,
+14,2008-computacao-q58,1,1,1,1,1,1,0,
+15,2008-engenharia-grupo-v-q02,1,1,1,1,1,1,0,
+16,2009-ciencias-contabeis-q17,1,1,1,1,1,0,0,tabela em Markdown; contexto e comando juntos no enunciado
+17,2009-psicologia-d10,1,NA,NA,1,0,1,1,"caixa de texto ainda recortada como figura; ""(VALOR: 10 PONTOS)"" no início do texto-base"
+18,2009-psicologia-q23,1,1,1,1,1,1,0,falsa figura eliminada
+19,2010-agronomia-q25,1,1,1,1,1,1,0,parágrafos e enunciado corrigidos (entrelinhamento adaptativo)
+20,2010-fisioterapia-d40,1,NA,NA,1,1,1,0,discursiva com título comum (QUESTÃO 40) reclassificada corretamente
+21,2010-tecnologia-em-agronegocio-q32,1,1,1,1,1,1,0,
+22,2011-tecnologia-em-analise-e-desenvolvimento-de-sistemas-q16,1,1,1,1,1,1,0,comando isolado no enunciado; asserções no texto-base
+23,2011-tecnologia-em-manutencao-industrial-q30,1,1,1,1,1,1,0,comando isolado no enunciado; asserções no texto-base
+24,2011-tecnologia-em-saneamento-basico-q16,1,1,1,1,1,1,0,
+25,2012-design-q21,1,1,1,1,1,1,0,gabarito conferido no texto do PDF
+26,2012-tecnologia-em-gestao-comercial-q25,1,1,1,1,1,1,0,gabarito conferido no texto do PDF
+27,2012-tecnologia-em-gestao-de-recursos-humanos-q15,1,1,1,1,1,1,0,gabarito conferido no texto do PDF
+28,2013-agronomia-q01,1,1,1,1,1,1,0,versos do poema unidos em um parágrafo
+29,2013-medicina-d4,1,NA,NA,1,1,1,0,tabela complexa em Markdown
+30,2013-tecnologia-em-gestao-hospitalar-q30,1,1,1,1,1,0,0,contexto e comando juntos no enunciado
+31,2014-engenharia-civil-q02,1,1,1,1,1,1,0,
+32,2014-quimica-licenciatura-q30,1,1,1,1,1,1,0,
+33,2014-tecnologia-em-gestao-da-producao-industrial-d1,1,NA,NA,1,1,1,0,"tabela em Markdown sem a coluna mesclada ""Modalidade"""
+34,2015-tecnologia-em-design-grafico-q05,1,1,1,1,1,1,1,números do eixo do gráfico no texto-base
+35,2015-tecnologia-em-gestao-da-qualidade-q12,1,1,1,1,1,1,1,"rótulos ""A B C"" do diagrama no texto-base; gabarito conferido no texto do PDF"
+36,2015-tecnologia-em-logistica-q21,1,1,1,1,1,1,0,parágrafos e enunciado corrigidos
+37,2016-enfermagem-q35,1,1,1,1,1,1,0,
+38,2016-fisioterapia-q16,1,1,1,1,1,1,0,
+39,2016-medicina-veterinaria-q20,1,1,1,1,1,1,0,
+40,2017-ciencias-biologicas-bacharelado-q25,1,1,1,1,1,1,1,"letra grega χ perdida em ""χ² = 25,24""; rótulos do gráfico no texto; falsas fórmulas eliminadas"
+41,2017-ciencias-biologicas-licenciatura-q05,1,1,1,1,1,1,0,
+42,2017-engenharia-quimica-q14,0,0,1,1,1,0,1,alternativas são gráficos (recortados como 5 figuras); sem alternativas textuais e enunciado com rótulos de eixo — limitação sem LLM/visão
+43,2018-comunicacao-social-jornalismo-q34,1,1,1,1,1,1,0,
+44,2018-tecnologia-em-gestao-comercial-q19,1,1,1,1,0,1,1,tabela sem bordas não virou Markdown (texto corrido); letra solta da coluna vizinha no início
+45,2018-tecnologia-em-gestao-da-qualidade-q10,1,1,1,1,1,1,0,contaminação pela questão anterior eliminada
+46,2019-biomedicina-q04,1,1,1,1,1,1,0,
+47,2019-engenharia-mecanica-q17,0,1,1,1,0,1,0,equações dos itens I e II corrompidas (fontes matemáticas); figura recortada
+48,2019-tecnologia-em-estetica-e-cosmetica-q16,1,1,1,1,1,1,0,
+49,2021-ciencias-sociais-licenciatura-q11,1,1,1,1,1,1,0,
+50,2021-letras-portugues-e-ingles-licenciatura-q11,1,1,1,1,1,1,0,versos do poema unidos em um parágrafo
+51,2021-tecnologia-em-analise-e-desenvolvimento-de-sistemas-q14,1,1,1,1,1,1,0,falsa tabela de página inteira eliminada
+52,2022-comunicacao-social-publicidade-e-propaganda-d2,1,NA,NA,1,1,1,0,
+53,2022-tecnologia-em-gastronomia-d1,1,NA,NA,1,1,1,0,"falsa tabela eliminada; a tabela real da questão ficou como recorte de imagem, não Markdown"
+54,2022-tecnologia-em-gestao-de-recursos-humanos-q16,1,1,1,1,1,1,0,falsa tabela de página inteira eliminada; figura recortada
+55,2023-biomedicina-q12,1,1,1,1,1,1,1,gráfico agora recortado; números do eixo ainda no texto-base
+56,2023-enfermagem-q21,1,1,1,1,1,1,0,
+57,2023-engenharia-de-producao-q32,1,1,1,1,1,1,1,diagrama agora recortado; alguns rótulos do diagrama no texto-base
+58,2025-jornalismo-q03,1,1,1,1,1,1,0,
+59,2025-psicologia-q20,1,1,1,1,1,1,0,
+60,2025-tecnologia-em-logistica-q33,1,1,1,1,1,1,0,

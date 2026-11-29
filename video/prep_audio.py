@@ -5,10 +5,13 @@ import argparse, json, subprocess, sys
 from pathlib import Path
 ap = argparse.ArgumentParser(); ap.add_argument("id"); ap.add_argument("entrada"); ap.add_argument("words")
 ap.add_argument("--tempo", type=float, default=1.0); ap.add_argument("--pausa-max", type=float, default=0.32)
-ap.add_argument("--limiar", type=float, default=0.45); a = ap.parse_args()
+ap.add_argument("--limiar", type=float, default=0.45)
+ap.add_argument("--ini", type=int, default=0); ap.add_argument("--fim", type=int, default=None); a = ap.parse_args()
 raiz = Path(__file__).parent; out = raiz / "proc"; out.mkdir(exist_ok=True)
 ws = json.load(open(a.words))["words"]
 dur = float(subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",a.entrada],capture_output=True,text=True).stdout)
+if a.fim is not None or a.ini:   # só um trecho da gravação (índices de palavra)
+    ws = ws[a.ini:(a.fim + 1 if a.fim is not None else None)]
 # trechos mantidos (em tempo original) e deslocamento acumulado
 cortes = []  # (ini_corte, fim_corte)
 ant = max(0.0, ws[0]["start"] - 0.12)
@@ -18,7 +21,7 @@ for w0, w1 in zip(ws, ws[1:]):
     if gap > a.limiar:
         sobra = gap - a.pausa_max
         cortes.append((w0["end"] + a.pausa_max / 2, w0["end"] + a.pausa_max / 2 + sobra))
-fim = min(dur, ws[-1]["end"] + 0.25)
+fim = min(dur, ws[-1]["end"] + 0.22)
 if fim < dur: cortes.append((fim, dur))
 manter, pos = [], 0.0
 for c0, c1 in cortes:

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>ENADE Busca — cena</title>
+<style>
+:root{--tinta:#eaf0f7;--tinta2:#9fb0c5;--azul:#2a78d6;--laranja:#eb6834;--verde:#1baf7a;--fundo:#0b1322;--vidro:#111c30}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:var(--fundo);
+  font-family:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif;color:var(--tinta)}
+#bg{position:absolute;inset:-80px;background:
+  radial-gradient(1100px 700px at 22% 18%,#1a3157 0%,transparent 60%),
+  radial-gradient(900px 600px at 86% 88%,#3a2130 0%,transparent 62%),#0b1322}
+#grade{position:absolute;inset:-120px;opacity:.16;background-image:linear-gradient(#5d7fb3 1px,transparent 1px),linear-gradient(90deg,#5d7fb3 1px,transparent 1px);background-size:64px 64px}
+#topo{position:absolute;left:0;top:0;width:1920px;height:60px;display:flex;align-items:center;padding:0 40px;gap:14px}
+#marca{font-weight:700;font-size:22px;letter-spacing:.2px;display:flex;align-items:center;gap:10px;margin-right:26px}
+#marca i{display:inline-flex;width:30px;height:30px;border-radius:8px;background:var(--laranja);align-items:center;justify-content:center;font-style:normal;font-weight:800;color:#fff;font-size:18px}
+.cap{font-size:17px;color:var(--tinta2);padding:6px 14px;border-radius:999px;border:1px solid #2a3a57;white-space:nowrap}
+.cap.at{color:#fff;background:var(--azul);border-color:var(--azul);font-weight:600}
+.cap.ok{color:#cfe0f5;border-color:#3b5f96}
+#barra{position:absolute;left:0;top:0;height:5px;background:var(--laranja);width:0}
+.jan{position:absolute;left:240px;top:76px;width:1440px;height:846px;border-radius:16px;overflow:hidden;background:#fff;
+  box-shadow:0 40px 90px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.08);opacity:0;will-change:transform,opacity}
+.jan .bar{height:36px;background:#e9edf3;display:flex;align-items:center;padding:0 14px;gap:8px;border-bottom:1px solid #d5dbe5}
+.jan .bar b{width:12px;height:12px;border-radius:50%;display:block}
+.jan .bar .url{margin-left:14px;flex:1;height:22px;border-radius:6px;background:#fff;font-size:13px;color:#4a5568;display:flex;align-items:center;padding:0 12px;font-family:"SF Mono",Menlo,monospace}
+.jan .vp{position:relative;width:1440px;height:810px;overflow:hidden;background:#fff}
+.jan .mundo{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;will-change:transform}
+.jan .mundo img{position:absolute;left:0;top:0;width:1920px;height:1080px;opacity:0}
+.marca{position:absolute;border:3px solid var(--laranja);border-radius:10px;box-shadow:0 0 0 6px rgba(235,104,52,.22),0 0 26px rgba(235,104,52,.55);opacity:0}
+.cursor{position:absolute;left:0;top:0;width:30px;height:30px;z-index:5;opacity:0;pointer-events:none}
+.onda{position:absolute;width:20px;height:20px;border-radius:50%;border:3px solid var(--azul);opacity:0;z-index:4}
+.jan.term{background:#0c1220}.jan.term .bar{background:#182338;border-bottom:1px solid #24324d}.jan.term .bar .url{background:#0f1728;color:#8ea2c0}
+.jan.term .vp{background:#0c1220;padding:26px 34px;font-family:"SF Mono",Menlo,monospace;color:#d7e2f2}
+.ln{white-space:pre;overflow:hidden;opacity:0}
+.ln.cmd{color:#fff;font-weight:600}.ln.cmd::before{content:"$ ";color:var(--verde)}
+.ln .hl{background:rgba(235,104,52,.28);color:#fff;border-radius:4px;padding:1px 4px;margin:0 -4px}
+.ln.foco{background:rgba(42,120,214,.30);border-radius:4px;color:#fff}
+.ln.bom{color:#7fe0b7}.ln.ruim{color:#ff9d7a;font-weight:600}
+.jan.html .vp{background:#0f1a2e;color:var(--tinta)}
+.chip{position:absolute;padding:18px 26px;border-radius:18px;background:rgba(13,22,40,.94);border:1px solid #33486e;
+  box-shadow:0 22px 50px rgba(0,0,0,.5);opacity:0;z-index:20;max-width:620px}
+.chip .ti{font-size:19px;color:var(--tinta2);font-weight:600;letter-spacing:.3px;text-transform:uppercase}
+.chip .va{font-size:58px;font-weight:800;line-height:1.08;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.chip .su{font-size:21px;color:#c5d2e6;margin-top:4px;line-height:1.25}
+.chip.laranja{border-color:var(--laranja)}.chip.laranja .va{color:#ff9466}
+.chip.verde{border-color:var(--verde)}.chip.verde .va{color:#5fe0b0}
+.chip.azul{border-color:var(--azul)}.chip.azul .va{color:#7db6ff}
+.chip.vermelho{border-color:#e5484d}.chip.vermelho .va{color:#ff7b80}
+#leg{position:absolute;left:0;top:938px;width:1920px;height:120px;display:flex;align-items:center;justify-content:center;z-index:30}
+#leg div{font-size:40px;font-weight:700;letter-spacing:-.2px;text-align:center;padding:10px 26px;border-radius:14px;background:rgba(6,11,22,.72);text-shadow:0 2px 10px rgba(0,0,0,.6);white-space:nowrap}
+#leg span{color:#8fa2bd;transition:none}#leg span.f{color:#fff}#leg span.a{color:#ffb38f}
+#quem{position:absolute;left:44px;top:958px;z-index:31;display:flex;align-items:center;gap:14px;opacity:0}
+#quem .av{width:58px;height:58px;border-radius:50%;background:var(--azul);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px}
+#quem .no{font-size:25px;font-weight:700;line-height:1.1}#quem .pa{font-size:17px;color:var(--tinta2)}
+#titulo{position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:40;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding-left:150px;opacity:0;
+  background:linear-gradient(90deg,rgba(8,14,28,.96) 0%,rgba(8,14,28,.86) 55%,rgba(8,14,28,0) 100%)}
+#titulo .n{font-size:30px;font-weight:700;color:var(--laranja);letter-spacing:4px;text-transform:uppercase}
+#titulo .t{font-size:96px;font-weight:800;letter-spacing:-2.5px;line-height:1.02;margin-top:8px;max-width:1200px}
+#titulo .q{font-size:32px;color:var(--tinta2);margin-top:18px}
+#vinheta{position:absolute;inset:0;z-index:50;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.42) 100%)}
+</style></head>
+<body><div id="stage">
+<div id="bg"></div><div id="grade"></div>
+<div id="topo"><div id="marca"><i>E</i>ENADE Busca</div><div id="caps" style="display:flex;gap:10px"></div></div>
+<div id="jans"></div><div id="chips"></div>
+<div id="quem"><div class="av"></div><div><div class="no"></div><div class="pa"></div></div></div>
+<div id="leg"><div></div></div>
+<div id="titulo"><div class="n"></div><div class="t"></div><div class="q"></div></div>
+<div id="barra"></div><div id="vinheta"></div>
+</div>
+<script src="PLANO_JS"></script>
+<script>
+const P = window.PLANO, $ = (s, r = document) => r.querySelector(s);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const io = u => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+const out = u => 1 - Math.pow(1 - u, 4);
+const mola = u => { u = cl(u); return 1 - Math.exp(-7.5 * u) * Math.cos(5.2 * u) * (1 - u); };   // amortecida (zeta ~0.82)
+const lerp = (a, b, u) => a + (b - a) * u;
+const VW = 1440, VH = 810;
+
+// ---------- montagem do DOM (uma vez)
+P.capitulos.forEach((c, i) => { const d = document.createElement('div'); d.className = 'cap' + (i === P.capitulo ? ' at' : i < P.capitulo ? ' ok' : ''); d.textContent = (i + 1) + ' · ' + c; $('#caps').appendChild(d); });
+$('#quem .av').textContent = P.falante.split(' ').map(s => s[0]).slice(0, 2).join('');
+$('#quem .no').textContent = P.falante; $('#quem .pa').textContent = P.papel;
+$('#titulo .n').textContent = P.rotulo || ('Parte ' + (P.capitulo + 1) + ' de ' + P.capitulos.length);
+$('#titulo .t').innerHTML = P.titulo; $('#titulo .q').textContent = P.falante + ' · ' + P.papel;
+const pend = [];
+function carregar(src) { const im = new Image(); pend.push(new Promise(r => { im.onload = r; im.onerror = r; })); im.src = src; return im; }
+P.janelas.forEach((j, n) => {
+  const el = document.createElement('div'); el.className = 'jan ' + (j.tipo === 'tela' ? '' : j.tipo);
+  el.innerHTML = `<div class="bar"><b style="background:#ff5f57"></b><b style="background:#febc2e"></b><b style="background:#28c840"></b><div class="url">${j.titulo || ''}</div></div><div class="vp"></div>`;
+  const vp = $('.vp', el); j.el = el; j.vp = vp;
+  if (j.tipo === 'tela') {
+    const m = document.createElement('div'); m.className = 'mundo'; vp.appendChild(m); j.mundo = m;
+    j.camadas.forEach(c => { c.img = carregar(c.src); m.appendChild(c.img); });
+    (j.marcas || []).forEach(k => { k.el = document.createElement('div'); k.el.className = 'marca'; m.appendChild(k.el); });
+    if (j.cursor) {
+      j.cur = document.createElement('div'); j.cur.className = 'cursor';
+      j.cur.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M4 2l15 9.5-6.4 1.3 3.7 7.3-2.7 1.4-3.7-7.4L5 18.8z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+      j.onda = document.createElement('div'); j.onda.className = 'onda'; vp.appendChild(j.onda); vp.appendChild(j.cur);
+    }
+  } else if (j.tipo === 'term') {
+    vp.style.fontSize = (j.fonte || 22) + 'px'; vp.style.lineHeight = ((j.fonte || 22) * 1.42) + 'px';
+    j.linhas.forEach(l => { l.el = document.createElement('div'); l.el.className = 'ln ' + (l.tipo || 'out') + ' ' + (l.cls || ''); l.el.innerHTML = l.html || ''; vp.appendChild(l.el); });
+  } else { vp.innerHTML = j.html; (j.anim || []).forEach(a => { a.els = [...vp.querySelectorAll(a.sel)]; }); }
+  $('#jans').appendChild(el);
+});
+(P.chips || []).forEach(c => { c.el = document.createElement('div'); c.el.className = 'chip ' + (c.cor || '');
+  c.el.innerHTML = (c.ti ? `<div class="ti">${c.ti}</div>` : '') + `<div class="va">${c.va || ''}</div>` + (c.su ? `<div class="su">${c.su}</div>` : '');
+  c.el.style.left = c.x + 'px'; c.el.style.top = c.y + 'px'; $('#chips').appendChild(c.el); });
+P.legendas.forEach(l => { l.html = l.pal.map((p, i) => `<span data-i="${i}">${p}</span>`).join(' '); });
+let legAtual = null;
+
+// ---------- câmera: quadro (x,y,w,h em px da imagem) -> escala e translação dentro da janela
+function quadro(b) { const s = Math.min(VW / b[2], VH / b[3]); return { s, cx: b[0] + b[2] / 2, cy: b[1] + b[3] / 2 }; }
+function camera(j, t) {
+  const ks = j.cam; let a = ks[0], b = ks[0], u = 1, ini = j.t0;
+  for (let i = 0; i < ks.length; i++) { if (ks[i].t <= t) { a = ks[i]; ini = ks[i].t; b = ks[i + 1] || ks[i]; } }
+  if (t < ks[0].t) { a = b = ks[0]; }
+  const qa = quadro(a.box); let s = qa.s, cx = qa.cx, cy = qa.cy;
+  const prox = (b !== a) ? b.t : j.t1;
+  s *= 1 + 0.035 * cl((t - ini) / Math.max(0.5, prox - ini));            // deriva contínua: nenhum plano fica parado
+  if (b !== a) { const d = Math.min(0.75, (b.t - a.t) * 0.55); u = io(cl((t - (b.t - d)) / d));
+    const qb = quadro(b.box); s = Math.exp(lerp(Math.log(s), Math.log(qb.s), u)); cx = lerp(cx, qb.cx, u); cy = lerp(cy, qb.cy, u); }
+  s = Math.max(s, VW / 1920);
+  let tx = VW / 2 - cx * s, ty = VH / 2 - cy * s;
+  tx = cl(tx, VW - 1920 * s, 0); ty = cl(ty, VH - 1080 * s, 0);
+  return { s, tx, ty };
+}
+
+window.seek = function (t) {
+  t = Math.max(0, t);
+  $('#bg').style.transform = `translate(${Math.sin(t * .05) * 30}px,${-t * .6}px)`;
+  $('#grade').style.transform = `translate(${-(t * 6) % 64}px,${-(t * 4) % 64}px)`;
+  $('#barra').style.width = (1920 * cl((P.globalT0 + t) / P.globalDur)) + 'px';
+  // título do capítulo: entra já no primeiro quadro e sai em 1,5 s (a fala começa por baixo)
+  const ut = cl((t - 1.15) / .4); const ti = $('#titulo');
+  ti.style.opacity = P.semTitulo ? 0 : 1 - io(ut); ti.style.transform = `translateX(${-90 * io(ut)}px)`;
+  $('#titulo .t').style.transform = `translateX(${-40 * (1 - out(cl(t / .5)))}px)`;
+  // quem fala
+  const q = $('#quem'); const uq = out(cl((t - 1.2) / .5)); q.style.opacity = uq * (1 - cl((t - (P.dur - .3)) / .3)); q.style.transform = `translateY(${22 * (1 - uq)}px)`;
+  // janelas
+  P.janelas.forEach(j => {
+    const e = j.el, ue = cl((t - j.t0) / .38), us = cl((t - (j.t1 - .26)) / .26);
+    if (t < j.t0 - .01 || t > j.t1 + .01) { e.style.opacity = 0; e.style.visibility = 'hidden'; return; }
+    e.style.visibility = 'visible';
+    const pe = j.t0 <= .05 ? 1 : out(ue), ps = j.t1 >= P.dur - .05 ? 0 : us * us * us;
+    e.style.opacity = pe * (1 - ps);
+    e.style.transform = `translate(${-64 * ps * ps}px,${34 * (1 - pe)}px) scale(${lerp(.955, 1, pe) * (1 + .03 * ps)})`;
+    if (j.tipo === 'tela') {
+      const c = camera(j, t); j.mundo.style.transform = `translate(${c.tx}px,${c.ty}px) scale(${c.s})`;
+      j.camadas.forEach((cm, i) => { const prox = j.camadas[i + 1]; const a = i === 0 ? 1 : cl((t - cm.t0) / .16);
+        cm.img.style.opacity = (prox && t > prox.t0 + .2) ? 0 : a; });
+      (j.marcas || []).forEach(k => { const a = mola((t - k.t0) / .45), f = cl((t - (k.t1 - .2)) / .2); const v = t >= k.t0 && t <= k.t1;
+        const pad = 8 / c.s; k.el.style.opacity = v ? cl((t - k.t0) / .12) * (1 - f) : 0;
+        k.el.style.left = (k.box[0] - pad) + 'px'; k.el.style.top = (k.box[1] - pad) + 'px'; k.el.style.width = (k.box[2] + 2 * pad) + 'px'; k.el.style.height = (k.box[3] + 2 * pad) + 'px';
+        k.el.style.borderWidth = (3.5 / c.s) + 'px'; k.el.style.borderRadius = (10 / c.s) + 'px'; k.el.style.transform = `scale(${lerp(1.12, 1, a)})`; });
+      if (j.cur) { const ks = j.cursor; let a = ks[0], b = ks[0];
+        for (let i = 0; i < ks.length; i++) if (ks[i].t <= t) { a = ks[i]; b = ks[i + 1] || ks[i]; }
+        let x = a.x, y = a.y; if (b !== a) { const d = Math.min(.7, b.t - a.t), u = io(cl((t - (b.t - d)) / d)); x = lerp(a.x, b.x, u); y = lerp(a.y, b.y, u) - Math.sin(u * Math.PI) * 26; }
+        const vis = t >= ks[0].t - .25 && t <= ks[ks.length - 1].t + 1.0;
+        j.cur.style.opacity = vis ? cl((t - (ks[0].t - .25)) / .2) * (1 - cl((t - (ks[ks.length - 1].t + .7)) / .3)) : 0;
+        const sx = c.tx + x * c.s, sy = c.ty + y * c.s; let pr = 1, on = 0, ou = 0;
+        ks.forEach(k => { if (k.clique) { const dt = t - k.t; if (dt > -.08 && dt < .14) pr = .82; if (dt >= 0 && dt < .5) { on = 1 - dt / .5; ou = dt / .5; } } });
+        j.cur.style.transform = `translate(${sx}px,${sy}px) scale(${pr})`;
+        j.onda.style.opacity = on; j.onda.style.transform = `translate(${sx - 8}px,${sy - 8}px) scale(${1 + ou * 3.2})`; }
+    } else if (j.tipo === 'term') {
+      j.linhas.forEach(l => { if (t < l.t) { l.el.style.opacity = 0; return; } l.el.style.opacity = 1;
+        if (l.tipo === 'cmd') { const n = Math.floor(cl((t - l.t) / (l.dur || .9)) * l.txt.length); l.el.textContent = l.txt.slice(0, n) + (n < l.txt.length || (t - l.t) % .9 < .45 && t - l.t < (l.dur || .9) + 1.2 ? '▌' : ''); }
+        else { l.el.style.opacity = cl((t - l.t) / .1); l.el.style.transform = `translateY(${6 * (1 - out(cl((t - l.t) / .22)))}px)`; }
+        if (l.foco) l.el.classList.toggle('foco', t >= l.foco[0] && t <= l.foco[1]); });
+    } else { (j.anim || []).forEach(a => a.els.forEach((el, i) => { const tt = a.t0 + (a.passo || 0) * i; const u = cl((t - tt) / (a.d || .45));
+        const on = a.t1 === undefined || t <= a.t1;
+        if (a.modo === 'classe') { el.classList.toggle(a.cls, t >= tt && on); return; }
+        const p = mola(u) * (on ? 1 : 1 - cl((t - a.t1) / .25)); el.style.opacity = cl(u * 3) * (on ? 1 : 1 - cl((t - a.t1) / .25));
+        el.style.transform = a.modo === 'escala' ? `scale(${lerp(.86, 1, p)})` : `translate(${(a.dx || 0) * (1 - p)}px,${(a.dy === undefined ? 26 : a.dy) * (1 - p)}px)`; })); }
+  });
+  // chips
+  (P.chips || []).forEach(c => { const v = t >= c.t0 && t <= c.t1 + .25, u = mola((t - c.t0) / .5), f = cl((t - c.t1) / .25);
+    c.el.style.opacity = v ? cl((t - c.t0) / .14) * (1 - f) : 0; const dir = c.x > 960 ? 1 : -1;
+    c.el.style.transform = `translate(${dir * 70 * (1 - u)}px,${-10 * f}px) scale(${lerp(.92, 1, u)})`; });
+  // legenda (palavra a palavra)
+  const L = P.legendas.find(l => t >= l.t0 && t < l.t1), box = $('#leg div');
+  if (L !== legAtual) { legAtual = L; box.innerHTML = L ? L.html : ''; }
+  box.style.opacity = L ? cl((t - L.t0) / .08) : 0;
+  if (L) { box.style.transform = `translateY(${8 * (1 - out(cl((t - L.t0) / .18)))}px)`;
+    [...box.children].forEach((s, i) => { s.className = t >= L.ts[i] ? (t < (L.ts[i + 1] ?? L.t1) ? 'a' : 'f') : ''; }); }
+};
+window.ready = false;
+Promise.all(pend).then(() => { window.seek(0); window.ready = true; });
+</script></body></html>

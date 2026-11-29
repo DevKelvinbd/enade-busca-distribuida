@@ -33,3 +33,13 @@ docs/relatorio/*.synctex.gz
 bench/saida/
 
 .DS_Store
+
+# vídeo de demonstração: os scripts são versionados; áudios, capturas e renders ficam fora do Git
+video/audios/
+video/words/
+video/proc/
+video/telas/
+video/term/
+video/build/
+video/out/
+video/*.jpg
